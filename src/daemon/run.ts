@@ -1,6 +1,6 @@
 import { Effect, Layer, Ref, Schedule } from "effect";
 import { NodeServices } from "@effect/platform-node";
-import { layer as ghLayer } from "@timmo001/effect-gh";
+import { Auth } from "@timmo001/effect-gh";
 import { runProcessingPass } from "./coordinator.js";
 import { loadDaemonConfig } from "./config.js";
 import { IssueQueue } from "./services/IssueQueue.js";
@@ -16,7 +16,14 @@ export const runDaemon = Effect.fn("NotesDaemon.run")(function* (
   const layers = Layer.mergeAll(
     IssueQueue.layer(config),
     OpenCodeClient.layer(config),
-  ).pipe(Layer.provide(ghLayer()), Layer.provide(NodeServices.layer));
+  ).pipe(
+    Layer.provide(
+      Auth.layerFromGhCli({
+        timeout: `${config.commandTimeoutSeconds} seconds`,
+      }),
+    ),
+    Layer.provide(NodeServices.layer),
+  );
 
   const pass = runProcessingPass(config.queueLabel, config.workerActor).pipe(
     Effect.timeout(`${config.passTimeoutSeconds} seconds`),

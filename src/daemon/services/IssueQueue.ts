@@ -1,5 +1,13 @@
 import { Context, Effect, Layer, Schema } from "effect";
-import { Gh, GhDecodeError, Issue, Label } from "@timmo001/effect-gh";
+import {
+  GitHub,
+  GitHubGraphQLError,
+  GitHubHttpError,
+  GitHubTimeoutError,
+  Issue,
+  Label,
+  type GitHubError,
+} from "@timmo001/effect-gh";
 import { QueueIssue, type DaemonConfig } from "../schema.js";
 
 /** Failure returned by the GitHub issue queue boundary. */
@@ -46,38 +54,28 @@ export class IssueQueue extends Context.Service<
     return Layer.effect(
       IssueQueue,
       Effect.gen(function* () {
-        const gh = yield* Gh;
-
-        const options = {
-          timeout: `${config.commandTimeoutSeconds} seconds` as const,
-        };
+        const github = yield* GitHub;
 
         const repo = config.repository;
 
-        const run = <A, E>(
+        const run = <A>(
           operation: string,
-          effect: Effect.Effect<A, E, Gh>,
+          effect: Effect.Effect<A, GitHubError, GitHub>,
         ): Effect.Effect<A, IssueQueueError> =>
           effect.pipe(
-            Effect.provideService(Gh, gh),
+            Effect.provideService(GitHub, github),
             Effect.mapError(
               (error) =>
                 new IssueQueueError({
                   operation,
-                  message:
-                    error instanceof GhDecodeError
-                      ? String(error.cause)
-                      : String(error),
+                  message: errorMessage(error),
                 }),
             ),
           );
 
         const get = Effect.fn("IssueQueue.get")(function* (number: number) {
           return mapIssue(
-            yield* run(
-              "get",
-              Issue.get(number, { repo, fields: issueFields }, options),
-            ),
+            yield* run("get", Issue.get(number, { repo, fields: issueFields })),
           );
         });
 
@@ -89,16 +87,13 @@ export class IssueQueue extends Context.Service<
         return IssueQueue.of({
           list: run(
             "list",
-            Issue.query(
-              {
-                repo,
-                state: "open",
-                labels: [config.queueLabel],
-                limit: 100,
-                fields: issueFields,
-              },
-              options,
-            ),
+            Issue.query({
+              repo,
+              state: "open",
+              labels: [config.queueLabel],
+              limit: 100,
+              fields: issueFields,
+            }),
           ).pipe(Effect.map((issues) => issues.map(mapIssue))),
           get,
           claim: (number) =>
@@ -106,29 +101,23 @@ export class IssueQueue extends Context.Service<
               if (processingLabels(yield* get(number)).length > 0) return null;
               yield* run(
                 "claim",
-                Label.create(
-                  {
-                    repo,
-                    name: claimLabel,
-                    color: "D9AF59",
-                    description: `Claimed by notes daemon worker ${config.workerId}`,
-                    force: true,
-                  },
-                  options,
-                ),
+                Label.create({
+                  repo,
+                  name: claimLabel,
+                  color: "D9AF59",
+                  description: `Claimed by notes daemon worker ${config.workerId}`,
+                  force: true,
+                }),
               );
               yield* run(
                 "claim",
-                Issue.edit(number, { repo, addLabels: [claimLabel] }, options),
+                Issue.edit(number, { repo, addLabels: [claimLabel] }),
               );
               const labels = processingLabels(yield* get(number));
 
               if (labels.length === 1 && labels[0] === claimLabel)
                 return claimLabel;
-              yield* run(
-                "claim",
-                Label.remove({ repo, name: claimLabel }, options),
-              );
+              yield* run("claim", Label.remove({ repo, name: claimLabel }));
 
               return null;
             }),
@@ -141,25 +130,34 @@ export class IssueQueue extends Context.Service<
               }),
             ),
           release: (label) =>
-            run("release", Label.remove({ repo, name: label }, options)),
+            run("release", Label.remove({ repo, name: label })),
           comment: (number, body) =>
-            run("comment", Issue.comment(number, { repo, body }, options)),
+            run("comment", Issue.comment(number, { repo, body })),
           complete: (number) =>
             Effect.gen(function* () {
-              yield* run("complete", Issue.close(number, { repo }, options));
+              yield* run("complete", Issue.close(number, { repo }));
               yield* run(
                 "complete",
-                Issue.edit(
-                  number,
-                  { repo, removeLabels: [config.queueLabel] },
-                  options,
-                ),
+                Issue.edit(number, { repo, removeLabels: [config.queueLabel] }),
               );
             }),
         });
       }),
     );
   }
+}
+
+function errorMessage(error: GitHubError) {
+  if (error instanceof GitHubHttpError)
+    return `GitHub answered ${error.status}: ${error.message}`;
+
+  if (error instanceof GitHubGraphQLError)
+    return error.errors.map((entry) => entry.message).join("; ");
+
+  if (error instanceof GitHubTimeoutError)
+    return `GitHub didn't answer within ${error.timeoutMs}ms`;
+
+  return String(error.cause);
 }
 
 const issueFields = [

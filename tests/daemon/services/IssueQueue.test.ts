@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { layer as ghLayer } from "@timmo001/effect-gh";
+import { NodeServices } from "@effect/platform-node";
+import { layerHttpClient } from "@timmo001/effect-gh";
 import {
   Deferred,
   Effect,
@@ -7,13 +8,11 @@ import {
   Fiber,
   Layer,
   Match,
-  PlatformError,
+  Predicate,
   Redacted,
-  Sink,
-  Stream,
 } from "effect";
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { DaemonConfig } from "../../../src/daemon/schema.js";
 import {
   IssueQueue,
@@ -51,123 +50,157 @@ const issue = {
   ],
 };
 
-const view = [
-  "issue",
-  "view",
-  "--json",
-  "number,title,body,state,labels,comments",
-  "--repo",
-  "owner/repo",
-  "--",
-  "42",
-];
+type Issue = Omit<typeof issue, "body"> & { readonly body: string | null };
 
-const fields = "number,title,body,state,labels,comments";
+/** An issue as GraphQL returns it, with its lists as connections. */
+const node = (value: Issue) => ({
+  ...value,
+  labels: { nodes: value.labels },
+  comments: { nodes: value.comments },
+});
 
-const text = (value: string) => Stream.succeed(new TextEncoder().encode(value));
+const viewed = (value: Issue) => ({
+  body: { data: { repository: { issue: node(value) } } },
+});
+
+const listed = (values: ReadonlyArray<Issue>) => ({
+  body: {
+    data: {
+      repository: {
+        issues: {
+          nodes: values.map(node),
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      },
+    },
+  },
+});
+
+interface Request {
+  readonly method: string;
+  /** The path without the API root, such as `repos/owner/repo/labels`. */
+  readonly path: string;
+  // oxlint-disable-next-line typescript/no-explicit-any
+  readonly body: any;
+}
+
+interface Response {
+  readonly status?: number;
+  readonly body?: unknown;
+}
+
+/** The request is a GraphQL query that reads issues rather than writing. */
+const isQuery = (request: Request) => request.path === "graphql";
+
+const describeRequest = (request: Request) =>
+  isQuery(request)
+    ? String(request.body.query).includes("issues(")
+      ? "list"
+      : "view"
+    : `${request.method} ${request.path}`;
 
 const fixture = Effect.fn("test.issueQueueFixture")(function* (
-  respond: (
-    args: readonly string[],
-  ) => Partial<ChildProcessSpawner.ChildProcessHandle>,
+  respond: (request: Request) => Response | "hang" | "fail",
 ) {
-  const commands: ChildProcess.StandardCommand[] = [];
-  const spawned = yield* Deferred.make<void>();
-  let releases = 0;
+  const requests: Request[] = [];
+  const sent = yield* Deferred.make<void>();
 
-  const spawner = Layer.succeed(
-    ChildProcessSpawner.ChildProcessSpawner,
-    ChildProcessSpawner.make((command) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          if (!ChildProcess.isStandardCommand(command))
-            throw new Error("Expected a standard command");
-          commands.push(command);
+  const client = HttpClient.make((request, url) =>
+    Effect.suspend(() => {
+      const body = request.body;
 
-          return ChildProcessSpawner.makeHandle({
-            pid: ChildProcessSpawner.ProcessId(1),
-            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
-            isRunning: Effect.succeed(false),
-            kill: () => Effect.void,
-            stdin: Sink.drain,
-            stdout: Stream.empty,
-            stderr: Stream.empty,
-            all: Stream.empty,
-            getInputFd: () => Sink.drain,
-            getOutputFd: () => Stream.empty,
-            unref: Effect.succeed(Effect.void),
-            ...respond(
-              command.args.map((arg) =>
-                Redacted.isRedacted(arg) ? Redacted.value(arg) : arg,
+      const text = Predicate.isTagged(body, "Uint8Array")
+        ? new TextDecoder().decode(body.body)
+        : undefined;
+
+      const recorded = {
+        method: request.method,
+        path: url.pathname.replace(/^\//, ""),
+        body: text === undefined ? undefined : JSON.parse(text),
+      };
+
+      requests.push(recorded);
+      const response = respond(recorded);
+
+      return Deferred.succeed(sent, undefined).pipe(
+        Effect.andThen(
+          Match.value(response).pipe(
+            Match.when("hang", () => Effect.never),
+            Match.when("fail", () =>
+              Effect.fail(
+                new HttpClientError.HttpClientError({
+                  reason: new HttpClientError.TransportError({ request }),
+                }),
               ),
             ),
-          });
-        }).pipe(Effect.tap(() => Deferred.succeed(spawned, undefined))),
-        () => Effect.sync(() => releases++),
-      ),
-    ),
+            Match.orElse((answer) =>
+              Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response(JSON.stringify(answer.body ?? {}), {
+                    status: answer.status ?? 200,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }),
+  );
+
+  const github = layerHttpClient({
+    token: Redacted.make("test-token"),
+    timeout: `${config.commandTimeoutSeconds} seconds`,
+  }).pipe(
+    Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+    Layer.provide(NodeServices.layer),
   );
 
   const queue = yield* IssueQueue.pipe(
-    Effect.provide(
-      IssueQueue.layer(config).pipe(
-        Layer.provide(ghLayer().pipe(Layer.provide(spawner))),
-      ),
-    ),
+    Effect.provide(IssueQueue.layer(config).pipe(Layer.provide(github))),
   );
 
-  return { queue, commands, spawned, releases: () => releases };
+  return {
+    queue,
+    sent,
+    requests: () => requests.map(describeRequest),
+    bodies: () => requests.map((request) => request.body),
+  };
 });
 
 describe("IssueQueue SDK boundary", () => {
   test("retains list fields, bounds, empty bodies and comment authors", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const fake = yield* fixture((args) => ({
-          stdout: text(JSON.stringify(args[1] === "list" ? [issue] : issue)),
-        }));
+        const fake = yield* fixture((request) =>
+          describeRequest(request) === "list" ? listed([issue]) : viewed(issue),
+        );
 
         const issues = yield* fake.queue.list;
         expect(issues).toEqual([
           {
-            ...issue,
+            number: 42,
+            title: "Captured note",
+            body: "",
             state: "open",
             labels: ["agent:ready"],
             comments: [{ author: "worker", body: "Saved note" }],
           },
         ]);
         expect(yield* fake.queue.get(42)).toEqual(issues[0]);
-        expect(fake.commands.map((command) => command.args)).toEqual([
-          [
-            "issue",
-            "list",
-            "--json",
-            fields,
-            "--repo",
-            "owner/repo",
-            "--state",
-            "open",
-            "--limit",
-            "100",
-            "--label",
-            "agent:ready",
-          ],
-          view,
-        ]);
-
-        for (const command of fake.commands) {
-          expect(command.command).toBe("gh");
-          expect(command.options).toMatchObject({
-            cwd: undefined,
-            extendEnv: true,
-            shell: false,
-            stdin: "ignore",
-            env: { GH_PROMPT_DISABLED: "1", GH_PAGER: "cat" },
-          });
-          expect(command.options.env).not.toHaveProperty("GH_TOKEN");
-        }
-
-        expect(fake.releases()).toBe(2);
+        expect(fake.requests()).toEqual(["list", "view"]);
+        expect(fake.bodies()[0].variables).toMatchObject({
+          owner: "owner",
+          name: "repo",
+          first: 100,
+          labels: ["agent:ready"],
+        });
+        expect(fake.bodies()[1].variables).toMatchObject({
+          owner: "owner",
+          name: "repo",
+          number: 42,
+        });
       }),
     );
   });
@@ -175,15 +208,11 @@ describe("IssueQueue SDK boundary", () => {
   test("accepts empty lists and normalises closed issues with no comments", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const fake = yield* fixture((args) => ({
-          stdout: text(
-            JSON.stringify(
-              args[1] === "list"
-                ? []
-                : { ...issue, state: "CLOSED", comments: [] },
-            ),
-          ),
-        }));
+        const fake = yield* fixture((request) =>
+          describeRequest(request) === "list"
+            ? listed([])
+            : viewed({ ...issue, state: "CLOSED", comments: [] }),
+        );
 
         expect(yield* fake.queue.list).toEqual([]);
         expect(yield* fake.queue.get(42)).toMatchObject({
@@ -197,19 +226,17 @@ describe("IssueQueue SDK boundary", () => {
   test.each(["list", "get"] as const)(
     "%s reports JSON and schema errors under its operation",
     async (operation) => {
-      for (const stdout of [
+      for (const body of [
         "not JSON",
-        "",
-        "null",
-        JSON.stringify(
-          operation === "list"
-            ? [{ ...issue, body: null }]
-            : { ...issue, body: null },
-        ),
+        null,
+        { data: null },
+        operation === "list"
+          ? listed([{ ...issue, body: null }]).body
+          : viewed({ ...issue, body: null }).body,
       ]) {
         await Effect.runPromise(
           Effect.gen(function* () {
-            const fake = yield* fixture(() => ({ stdout: text(stdout) }));
+            const fake = yield* fixture(() => ({ body }));
 
             const error = yield* (
               operation === "list"
@@ -220,7 +247,7 @@ describe("IssueQueue SDK boundary", () => {
             expect(error).toBeInstanceOf(IssueQueueError);
             expect(error.operation).toBe(operation);
             expect(error.message.length).toBeGreaterThan(0);
-            expect(fake.commands).toHaveLength(1);
+            expect(fake.requests()).toHaveLength(1);
           }),
         );
       }
@@ -235,61 +262,44 @@ describe("IssueQueue SDK boundary", () => {
           let label = "";
           const otherLabel = "agent:processing:other:12345678";
 
-          const fake = yield* fixture((args) => {
-            if (args[0] === "label" && args[1] === "create") label = args[2];
+          const fake = yield* fixture((request) => {
+            if (request.path === "repos/owner/repo/labels")
+              label = request.body.name;
 
-            return args[1] === "view"
-              ? {
-                  stdout: text(
-                    JSON.stringify({
-                      ...issue,
-                      labels: [
-                        ...issue.labels,
-                        ...(label
-                          ? [
-                              { name: label },
-                              ...(competing ? [{ name: otherLabel }] : []),
-                            ]
-                          : []),
-                      ],
-                    }),
-                  ),
-                }
+            return isQuery(request)
+              ? viewed({
+                  ...issue,
+                  labels: [
+                    ...issue.labels,
+                    ...(label
+                      ? [
+                          { name: label },
+                          ...(competing ? [{ name: otherLabel }] : []),
+                        ]
+                      : []),
+                  ],
+                })
               : {};
           });
 
           const claimed = yield* fake.queue.claim(42);
           expect(label).toMatch(/^agent:processing:desktop:[a-f0-9]{8}$/);
           expect(claimed).toBe(competing ? null : label);
-          expect(fake.commands.map((command) => command.args)).toEqual([
-            view,
-            [
-              "label",
-              "create",
-              label,
-              "--repo",
-              "owner/repo",
-              "--color",
-              "D9AF59",
-              "--description",
-              "Claimed by notes daemon worker desktop",
-              "--force",
-            ],
-            [
-              "issue",
-              "edit",
-              "--repo",
-              "owner/repo",
-              "--add-label",
-              label,
-              "--",
-              "42",
-            ],
-            view,
+          expect(fake.requests()).toEqual([
+            "view",
+            "POST repos/owner/repo/labels",
+            "POST repos/owner/repo/issues/42/labels",
+            "view",
             ...(competing
-              ? [["label", "delete", label, "--repo", "owner/repo", "--yes"]]
+              ? [`DELETE repos/owner/repo/labels/${encodeURIComponent(label)}`]
               : []),
           ]);
+          expect(fake.bodies()[1]).toEqual({
+            name: label,
+            color: "D9AF59",
+            description: "Claimed by notes daemon worker desktop",
+          });
+          expect(fake.bodies()[2]).toEqual({ labels: [label] });
           expect(yield* fake.queue.owns(42, label)).toBe(!competing);
           expect(yield* fake.queue.owns(42, otherLabel)).toBe(false);
         }),
@@ -300,17 +310,15 @@ describe("IssueQueue SDK boundary", () => {
   test("does not mutate an issue already claimed by another worker", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const fake = yield* fixture(() => ({
-          stdout: text(
-            JSON.stringify({
-              ...issue,
-              labels: [{ name: "agent:processing:other:12345678" }],
-            }),
-          ),
-        }));
+        const fake = yield* fixture(() =>
+          viewed({
+            ...issue,
+            labels: [{ name: "agent:processing:other:12345678" }],
+          }),
+        );
 
         expect(yield* fake.queue.claim(42)).toBeNull();
-        expect(fake.commands).toHaveLength(1);
+        expect(fake.requests()).toEqual(["view"]);
       }),
     );
   });
@@ -318,90 +326,71 @@ describe("IssueQueue SDK boundary", () => {
   test("passes comment text literally, accepts empty mutation output and closes before removing the label", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const fake = yield* fixture(() => ({}));
+        const fake = yield* fixture(() => ({ status: 204 }));
         const body = "Saved 'note'\n$(no-shell); 世界";
         yield* fake.queue.comment(42, body);
         yield* fake.queue.complete(42);
         yield* fake.queue.release("agent:processing:desktop:12345678");
-        expect(fake.commands.map((command) => command.args)).toEqual([
-          [
-            "issue",
-            "comment",
-            "--repo",
-            "owner/repo",
-            "--body",
-            body,
-            "--",
-            "42",
-          ],
-          ["issue", "close", "--repo", "owner/repo", "--", "42"],
-          [
-            "issue",
-            "edit",
-            "--repo",
-            "owner/repo",
-            "--remove-label",
-            "agent:ready",
-            "--",
-            "42",
-          ],
-          [
-            "label",
-            "delete",
-            "agent:processing:desktop:12345678",
-            "--repo",
-            "owner/repo",
-            "--yes",
-          ],
+        expect(fake.requests()).toEqual([
+          "POST repos/owner/repo/issues/42/comments",
+          "PATCH repos/owner/repo/issues/42",
+          "DELETE repos/owner/repo/issues/42/labels/agent%3Aready",
+          "DELETE repos/owner/repo/labels/agent%3Aprocessing%3Adesktop%3A12345678",
         ]);
+        expect(fake.bodies()[0]).toEqual({ body });
+        expect(fake.bodies()[1]).toEqual({ state: "closed" });
       }),
     );
   });
 
-  test.each(["create", "edit"])(
-    "does not retry or continue a failed claim %s",
+  test.each(["labels", "issues/42/labels"])(
+    "does not retry or continue a failed claim at %s",
     async (step) => {
       await Effect.runPromise(
         Effect.gen(function* () {
-          const fake = yield* fixture((args) => ({
-            stdout: text(JSON.stringify(issue)),
-            exitCode: Effect.succeed(
-              ChildProcessSpawner.ExitCode(args[1] === step ? 1 : 0),
-            ),
-          }));
+          const fake = yield* fixture((request) =>
+            isQuery(request)
+              ? viewed(issue)
+              : request.path === `repos/owner/repo/${step}`
+                ? { status: 500, body: { message: "Server error" } }
+                : {},
+          );
 
           const error = yield* fake.queue.claim(42).pipe(Effect.flip);
           expect(error).toBeInstanceOf(IssueQueueError);
           expect(error.operation).toBe("claim");
-          expect(fake.commands.map((command) => command.args[1])).toEqual(
-            step === "create" ? ["view", "create"] : ["view", "create", "edit"],
+          expect(error.message).toBe("GitHub answered 500: Server error");
+          expect(fake.requests()).toEqual(
+            step === "labels"
+              ? ["view", "POST repos/owner/repo/labels"]
+              : [
+                  "view",
+                  "POST repos/owner/repo/labels",
+                  "POST repos/owner/repo/issues/42/labels",
+                ],
           );
         }),
       );
     },
   );
 
-  test.each(["close", "edit"])(
+  test.each(["PATCH", "DELETE"])(
     "does not retry or continue a failed completion %s",
     async (step) => {
       await Effect.runPromise(
         Effect.gen(function* () {
-          const fake = yield* fixture((args) => ({
-            stdout: text("possibly applied"),
-            stderr: text("e".repeat(70_000)),
-            exitCode: Effect.succeed(
-              ChildProcessSpawner.ExitCode(args[1] === step ? 7 : 0),
-            ),
-          }));
+          const fake = yield* fixture((request) =>
+            request.method === step
+              ? { status: 502, body: { message: "Bad gateway" } }
+              : {},
+          );
 
           const error = yield* fake.queue.complete(42).pipe(Effect.flip);
           expect(error).toBeInstanceOf(IssueQueueError);
           expect(error.operation).toBe("complete");
-          // The queue exposes an operation and message, never subprocess output.
-          expect(error.message).toBe("GhCommandError");
-          expect(fake.commands.map((command) => command.args[1])).toEqual(
-            step === "close" ? ["close"] : ["close", "edit"],
-          );
+          expect(
+            fake.requests().map((request) => request.split(" ")[0]),
+          ).toEqual(step === "PATCH" ? ["PATCH"] : ["PATCH", "DELETE"]);
         }),
       );
     },
@@ -412,17 +401,7 @@ describe("IssueQueue SDK boundary", () => {
     async (operation) => {
       await Effect.runPromise(
         Effect.gen(function* () {
-          const fake = yield* fixture(() => ({
-            stdout: Stream.fail(
-              PlatformError.systemError({
-                module: "ChildProcess",
-                method: "read",
-                // Effect's systemError constructor requires this tag in its options.
-                // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction
-                _tag: "Unknown",
-              }),
-            ),
-          }));
+          const fake = yield* fixture(() => "fail");
 
           const error = yield* Match.value(operation).pipe(
             Match.when("list", () => fake.queue.list),
@@ -434,23 +413,19 @@ describe("IssueQueue SDK boundary", () => {
 
           expect(error).toBeInstanceOf(IssueQueueError);
           expect(error.operation).toBe(operation);
-          expect(error.message).toBe("GhPlatformError");
-          expect(fake.commands).toHaveLength(1);
-          expect(fake.releases()).toBe(1);
+          expect(error.message.length).toBeGreaterThan(0);
+          expect(fake.requests()).toHaveLength(1);
         }),
       );
     },
   );
 
   test.each(["get", "comment", "complete"] as const)(
-    "%s times out and releases the child without retrying",
+    "%s times out without retrying",
     async (operation) => {
       await Effect.runPromise(
         Effect.gen(function* () {
-          const fake = yield* fixture(() => ({
-            stdout: Stream.never,
-            exitCode: Effect.never,
-          }));
+          const fake = yield* fixture(() => "hang");
 
           const fiber = yield* Match.value(operation).pipe(
             Match.when("get", () => fake.queue.get(42)),
@@ -461,33 +436,28 @@ describe("IssueQueue SDK boundary", () => {
             Effect.forkChild,
           );
 
-          yield* Deferred.await(fake.spawned);
+          yield* Deferred.await(fake.sent);
           yield* TestClock.adjust("5 seconds");
           const error = yield* Fiber.join(fiber);
           expect(error).toBeInstanceOf(IssueQueueError);
           expect(error.operation).toBe(operation);
-          expect(error.message).toBe("GhTimeoutError");
-          expect(fake.commands).toHaveLength(1);
-          expect(fake.releases()).toBe(1);
+          expect(error.message).toBe("GitHub didn't answer within 5000ms");
+          expect(fake.requests()).toHaveLength(1);
         }).pipe(Effect.provide(TestClock.layer())),
       );
     },
   );
 
-  test("interruption releases the child and skips subsequent mutations", async () => {
+  test("interruption skips subsequent mutations", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const fake = yield* fixture(() => ({
-          stdout: Stream.never,
-          exitCode: Effect.never,
-        }));
+        const fake = yield* fixture(() => "hang");
 
         const fiber = yield* fake.queue.complete(42).pipe(Effect.forkChild);
-        yield* Deferred.await(fake.spawned);
+        yield* Deferred.await(fake.sent);
         yield* Fiber.interrupt(fiber);
         expect(Exit.hasInterrupts(yield* Fiber.await(fiber))).toBe(true);
-        expect(fake.commands).toHaveLength(1);
-        expect(fake.releases()).toBe(1);
+        expect(fake.requests()).toHaveLength(1);
       }),
     );
   });
