@@ -8,7 +8,7 @@
         "@effect/platform-node": "4.1.7",
         "@opentui/core": "^0.9.0",
         "@timmo001/effect-gh": "1.0.1",
-        "@timmo001/effect-herdr": "0.9.0-timmo001.6",
+        "@timmo001/effect-herdr": "0.9.500-timmo001.0",
         "@timmo001/effect-notes": "workspace:*",
         "@tuiparts/core": "^0.0.6",
         "effect": "4.1.7",
@@ -155,7 +155,7 @@
 
     "@timmo001/effect-gh": ["@timmo001/effect-gh@1.0.1", "", { "dependencies": { "graphql": "17.1.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-JiiywTQLVlaPR27nUgHJBLoEOnnwrIHcNe9mSM+KLAXEpw6keFb/zjJAdkD/f4kBdMPB/Uz0D6KbATjRdnyYEA=="],
 
-    "@timmo001/effect-herdr": ["@timmo001/effect-herdr@0.9.0-timmo001.6", "", { "dependencies": { "@effect/platform-node-shared": "4.1.2", "ajv": "8.20.0" }, "peerDependencies": { "effect": "^4.1.2" } }, "sha512-wr/s+cE+ozCCg+/zjllyO1rolBfLnLu6YweiQina2V1F1ZzkxTwyOIHDpnX+nfMkMmBZpeKD/SAiopXhLnp+6g=="],
+    "@timmo001/effect-herdr": ["@timmo001/effect-herdr@0.9.500-timmo001.0", "", { "dependencies": { "@effect/platform-node-shared": "4.1.7", "ajv": "8.20.0" }, "peerDependencies": { "effect": "^4.1.7" } }, "sha512-p8qDNvYj8si05ijW49+oqQgwlbvJ1T1Axl/SEvjdBp3JmJP3GmSNMU3t6ThzdiKM/aFWzeed7DeKUj7jznCZuA=="],
 
     "@timmo001/effect-notes": ["@timmo001/effect-notes@workspace:packages/effect-notes"],
 
