@@ -55,8 +55,8 @@
     "effect": "^4.0.1"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.7",
+    "@effect/platform-node": "4.2.0",
     "@types/node": "26.6.11",
-    "effect": "4.1.7"
+    "effect": "4.2.0"
   }
 }

@@ -143,6 +143,11 @@ const fixture = Effect.fn("test.openCodeFixture")(function* (
             handle: ChildProcessSpawner.makeHandle({
               pid: ChildProcessSpawner.ProcessId(1),
               exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+              exitStatus: Effect.succeed({
+                // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction
+                _tag: "Exited",
+                code: ChildProcessSpawner.ExitCode(0),
+              }),
               isRunning: Effect.succeed(false),
               kill: () => Effect.void,
               stdin: Sink.drain,
