@@ -17,7 +17,7 @@ This repo contains the standalone `notes` CLI and MCP server.
 - Keep CLI definitions and metadata in the Effect `Command` tree in `src/index.ts`; help, completions, and generated docs consume it.
 - Regenerate generated docs with `mise run docs:gen` after changing CLI or MCP metadata.
 - Do not hand-edit generated docs pages.
-- Keep portable Notes skills under `.agents/skills/`, with separate `notes-cli` and `notes-mcp` workflows. Keep OpenCode commands, guards, and integration-specific skills in dotfiles.
+- Keep portable Notes skills under `skills/`, with separate `notes-cli` and `notes-mcp` workflows. The docs site publishes `skills/` at `/.well-known/agent-skills/`. Skills for working on this repository stay in `.agents/skills/`. Keep OpenCode commands, guards, and integration-specific skills in dotfiles.
 - `opencode-plugin/` is the Notes OpenCode plugin, loaded from this repository. It registers the `notes` Code Mode namespace from `notes agent tools --json` (`src/agent/tools.ts`) and runs each tool with `notes agent call` in the session's directory, so a new tool there needs no plugin change. It has its own `bun.lock`, outside the workspace, because it pins OpenCode's `@opencode/plugin` and Effect versions; `mise run typecheck` installs and checks it.
 - Repository notes live under `projects/{owner}/{repo}`. When no repository can be resolved, use the local scope under `projects/local/{project}`; automated captures use `projects/local/captures`.
 
@@ -29,7 +29,7 @@ This repo contains the standalone `notes` CLI and MCP server.
 
 ## Skill Ownership And Updates
 
-- This repository owns `.agents/skills/notes-cli/SKILL.md`, `.agents/skills/notes-mcp/SKILL.md` and `.agents/skills/notes-release/SKILL.md`. Follow `notes-release` for versions and releases.
+- This repository owns `skills/notes-cli/SKILL.md`, `skills/notes-mcp/SKILL.md` and `.agents/skills/notes-release/SKILL.md`. Follow `notes-release` for versions and releases.
 - `timmo001/skills` imports only `notes-cli` as an unchanged snapshot. Edit the source here, not the imported or installed copy. `notes-mcp` remains available from this repository for explicit MCP use.
 - Update order: `notes` source -> `skills` import -> skills `main` -> `dot update`.
 - After an authorised source commit and push, run `./dist/skill-maintenance import notes-cli --apply` in the skills checkout. Review and validate the imported snapshot and its `imports.json` revision before committing and pushing skills.
@@ -56,4 +56,4 @@ mise run docs:gen
 mise run check ::: build ::: docs:build
 ```
 
-CI validates `.agents/skills/` with the shared `lint-agent-skills` workflow.
+CI validates `skills/` and `.agents/skills/` with the shared `lint-agent-skills` workflow.

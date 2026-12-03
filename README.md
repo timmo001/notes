@@ -16,10 +16,11 @@ provides bar access to browse, search, edit, create, and capture notes. Its sour
 [`omarchy-plugin/`](omarchy-plugin/), with setup and host integration details in
 the [Omarchy capture documentation](https://notes.timmo.dev/integrations/omarchy-capture/).
 
-Agents can use [`notes-cli`](.agents/skills/notes-cli/SKILL.md) for shell commands or [`notes-mcp`](.agents/skills/notes-mcp/SKILL.md) for MCP tools. Install them with:
+Agents can use [`notes-cli`](skills/notes-cli/SKILL.md) for shell commands or [`notes-mcp`](skills/notes-mcp/SKILL.md) for MCP tools. Install them from the repository or the docs site:
 
 ```sh
 npx skills add timmo001/notes
+npx skills add https://notes.timmo.dev
 ```
 
 Stable releases use a semver version shared by the CLI and

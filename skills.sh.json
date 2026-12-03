@@ -1,0 +1,15 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "groupings": [
+    {
+      "title": "Use",
+      "description": "Find, read and change repository notes through the notes CLI or its MCP server.",
+      "skills": ["notes-cli", "notes-mcp"]
+    },
+    {
+      "title": "Contribute",
+      "description": "Version and release notes itself.",
+      "skills": ["notes-release"]
+    }
+  ]
+}
