@@ -54,7 +54,7 @@ run = "bun install --cwd opencode-plugin --frozen-lockfile"
 [tasks.test]
 description = "Run notes tests"
 depends = ["install"]
-run = "bun test"
+run = "bun run test"
 
 [tasks.lint]
 description = "Lint source with the shared Oxlint rules"

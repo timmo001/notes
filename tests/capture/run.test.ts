@@ -132,7 +132,7 @@ async function writeConfig() {
       `  - ${root}/**`,
       "sessionTimeoutSeconds: 30",
       "passTimeoutSeconds: 60",
-      "commandTimeoutSeconds: 5",
+      "commandTimeoutSeconds: 30",
       "consecutiveFailureLimit: 1",
       "pollIntervalSeconds: 10",
     ].join("\n"),
