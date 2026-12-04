@@ -97,10 +97,10 @@
       "sourceType": "github"
     },
     "writing-style": {
-      "commit": "4b26e5f7c3c4a9710ef0af7a39af6be63d445748",
-      "computedHash": "af8d08637eb9e503dd4bffc6df3b55e86f1563522285a3023f7602cdd1129a12",
+      "commit": "af1de1e7a849d3e2efa96c747d738fac9beb3308",
+      "computedHash": "c24a9eca5c2eeae11d23cb73da284c01f3f26ab862b745c1b4a9fdaccb21d73c",
       "installMode": "copy",
-      "ref": "4b26e5f7c3c4a9710ef0af7a39af6be63d445748",
+      "ref": "af1de1e7a849d3e2efa96c747d738fac9beb3308",
       "skillPath": "writing-style/SKILL.md",
       "source": "timmo001/skills",
       "sourceType": "github"
