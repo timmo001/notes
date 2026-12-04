@@ -31,7 +31,7 @@
     "@effect/platform-bun": "4.2.0",
     "@effect/tsgo": "0.74.4",
     "@types/bun": "^1.4.2",
-    "alchemy": "2.0.0-beta.87",
+    "alchemy": "2.0.0-beta.88",
     "prettier": "^3.9.8",
     "typescript": "^7.0.2",
     "vite": "^8.3.1",
