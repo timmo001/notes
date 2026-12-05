@@ -29,15 +29,17 @@ BarWidget {
   readonly property string workspaceContextFile: setting("workspaceContextFile", "")
   readonly property string workspaceContextRefreshCommand: setting("workspaceContextRefreshCommand", "")
   readonly property bool hasNotes: (notesService?.activeNotes?.count ?? 0) > 0
+  // The theme's status colors: no notes as muted, high priority as warning
+  readonly property StatusColors status: StatusColors {}
   readonly property color displayColor: {
-    if (!hasNotes) return "#9b9b9b"
+    if (!hasNotes) return status.muted
     var entries = notesService.activeNotes.entries
     var hasHigh = false
     for (var i = 0; i < entries.length; i++) {
       if (entries[i].priority === "critical") return bar ? bar.urgent : Commons.Color.urgent
       if (entries[i].priority === "high") hasHigh = true
     }
-    return hasHigh ? "#e5c07b" : "#b0bec5"
+    return hasHigh ? status.warning : (bar ? bar.barForeground : Commons.Color.foreground)
   }
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
   readonly property bool popoutSwitchClosing: panelLoader.item

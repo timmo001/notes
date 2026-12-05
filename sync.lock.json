@@ -15,6 +15,16 @@
       "sha": "0727fdc23d4e989cea6cf8b87d10b315cd659925",
       "hash": "38d1c5969e7acc5cf546ad7162d04c6e5354597b9d82cada2a4e134b55d49b8c"
     },
+    "omarchy-plugin/StatusColors.qml": {
+      "item": "status-colors",
+      "sha": "0727fdc23d4e989cea6cf8b87d10b315cd659925",
+      "hash": "168699cb6917fd87463037ebeeaca880bbccce9f549fee4d73fb016f28d6f2d5"
+    },
+    "omarchy-plugin/SectionHeading.qml": {
+      "item": "section-heading",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "c7bae190464187e4a88ca31406e0c91ce25c5bf065365be7cb5389a290b90d4b"
+    },
     "omarchy-plugin/PanelLook.qml": {
       "item": "panel-look",
       "sha": "0727fdc23d4e989cea6cf8b87d10b315cd659925",

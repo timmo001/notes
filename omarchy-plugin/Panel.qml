@@ -16,6 +16,7 @@ Panel {
   readonly property var barIdentity: hostWidget || root
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property PanelLook look: PanelLook { foreground: root.foreground }
   property string view: "overview"
   property string previousView: "overview"
   property var selectedNote: null
@@ -478,7 +479,7 @@ Panel {
             text: filterController.filterText
               ? (root.service && root.service.searching ? "SEARCHING · " : "SEARCH · ") + filterController.filterText
               : "TYPE TO SEARCH"
-            color: Qt.darker(root.foreground, 1.4)
+            color: root.look.muted
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
@@ -501,15 +502,19 @@ Panel {
                   y: index > 0 ? Style.space(12) : 0
                   width: parent.width
                   title: modelData.primaryText
-                  iconText: modelData.icon || ""
+                  readonly property bool cursorHere: filterController.cursorIndex === filterController.indexForKey(modelData.key)
+                  icon: modelData.icon || ""
                   collapsible: modelData.collapsible === true
-                  collapsed: modelData.collapsed === true
+                  expanded: modelData.collapsed !== true
                   refreshable: !!modelData.refreshScope
                   refreshing: root.service ? (modelData.refreshScope === "workspace" ? root.service.refreshingWorkspace : root.service.refreshing || root.service.searching) : false
-                  hasCursor: (collapsible || refreshable) && filterController.cursorIndex === filterController.indexForKey(modelData.key)
+                  // The cursor marks the heading when it folds, else its refresh button
+                  toggleHasCursor: collapsible && cursorHere
+                  hasCursor: !collapsible && refreshable && cursorHere
                   foreground: root.foreground
                   fontFamily: root.fontFamily
-                  onToggleHovered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
+                  look: root.look
+                  onToggleHovered: function(globalPoint) { filterController.hoverKey(modelData.key, globalPoint) }
                   onToggleRequested: root.activate(modelData)
                   onRefreshHovered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
                   onRefreshRequested: root.refreshHeading(modelData.refreshScope)
@@ -526,13 +531,13 @@ Panel {
                     anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: Style.space(8); anchors.rightMargin: Style.space(8); spacing: Style.space(2)
                     Text { width: parent.width; text: (modelData.icon ? modelData.icon + "  " : "") + modelData.primaryText; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                    Text { visible: modelData.secondaryText !== ""; width: parent.width; text: modelData.secondaryText; color: Qt.darker(root.foreground, 1.4); font.family: root.fontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                    Text { visible: modelData.secondaryText !== ""; width: parent.width; text: modelData.secondaryText; color: root.look.muted; font.family: root.fontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
                   }
                   MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: root.activate(modelData) }
                 }
               }
             }
-            Text { visible: root.visibleRows.length === 0 || !!root.service?.error || ((root.view === "notes" || root.view === "handoffs") && root.filteredNotes().length === 0); width: parent.width; text: root.service && root.service.error ? root.service.error : "No matching notes"; color: Qt.darker(root.foreground, 1.4); font.family: root.fontFamily; horizontalAlignment: Text.AlignHCenter }
+            Text { visible: root.visibleRows.length === 0 || !!root.service?.error || ((root.view === "notes" || root.view === "handoffs") && root.filteredNotes().length === 0); width: parent.width; text: root.service && root.service.error ? root.service.error : "No matching notes"; color: root.look.muted; font.family: root.fontFamily; horizontalAlignment: Text.AlignHCenter }
           }
 
           Column {
