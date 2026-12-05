@@ -75,6 +75,22 @@ Panel {
     : (view === "detail" ? "Back to " + (selectedListView === "overview" ? "Notes overview" : (selectedListView === "handoffs" ? "Handoffs" : "Notes"))
     : (view === "notes" || view === "handoffs" || view === "create" || view === "capture" ? "Back to Notes overview" : "Back to note"))
   readonly property var visibleRows: filterController.filteredModel.filter(function(row) { return row.navigation !== true })
+  // Each heading and the rows under it, with `start` the flat index of its first entry in visibleRows
+  readonly property var sections: {
+    var out = []
+    var current = null
+    for (var i = 0; i < visibleRows.length; i++) {
+      var row = visibleRows[i]
+      if (row.kind === "heading") {
+        current = { heading: row, start: i, rows: [] }
+        out.push(current)
+      } else {
+        if (!current) { current = { heading: null, start: i, rows: [] }; out.push(current) }
+        current.rows.push(row)
+      }
+    }
+    return out
+  }
   readonly property var navigationRows: filterController.filteredModel.filter(function(row) { return row.navigation === true || row.kind !== "heading" || row.collapsible || row.refreshScope })
   readonly property bool rankedSearchActive: (view === "overview" || view === "notes" || view === "handoffs")
     && filterController.filterText.trim() !== ""
@@ -314,7 +330,13 @@ Panel {
   function cursorItem() {
     var selected = filterController.selectedEntry()
     if (!selected) return null
-    return selected.navigation === true ? panelHeader : rowRepeater.itemAt(visibleRows.indexOf(selected))
+    if (selected.navigation === true) return panelHeader
+    var flat = visibleRows.indexOf(selected)
+    for (var i = 0; i < sectionRepeater.count; i++) {
+      var found = sectionRepeater.itemAt(i)?.itemForIndex(flat)
+      if (found) return found
+    }
+    return null
   }
   function revealCursor() {
     var item = cursorItem()
@@ -463,6 +485,7 @@ Panel {
           width: panelFlick.width; spacing: Style.space(12)
           PanelHeader {
             id: panelHeader
+            look: root.look
             backText: root.backLabel
             backHasCursor: filterController.selectedEntry()?.navigation === true
             onBackHovered: filterController.selectIndex(filterController.indexForKey("action:back"))
@@ -470,7 +493,7 @@ Panel {
             title: root.view === "overview" ? "Notes" : (root.view === "handoffs" ? "Handoffs" : (root.view === "notes" ? "Notes" : (root.view === "create" ? (root.createKind === "handoff" ? "New handoff" : "New note") : (root.view === "capture" ? "Capture note" : (root.view === "edit" ? "Edit note" : (root.view === "delete" ? "Confirm delete" : (root.selectedNote ? String(root.selectedNote.name || root.selectedNote.filename) : "Notes")))))))
             meta: root.service && root.service.mutating ? "Saving changes" : (root.service ? root.service.mutationMessage : "")
             foreground: root.foreground; fontFamily: root.fontFamily
-            iconComponent: Component { Text { text: "󰠮"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.display } }
+            iconComponent: Component { Text { text: "󰠮"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.title } }
           }
 
           Text {
@@ -488,71 +511,79 @@ Panel {
 
           Column {
             visible: root.view !== "edit" && root.view !== "create" && root.view !== "capture"
-            width: parent.width; spacing: Style.space(2)
+            width: parent.width; spacing: Style.space(12)
             Repeater {
-              id: rowRepeater; model: root.visibleRows
-              Item {
-                required property int index
+              id: sectionRepeater; model: root.sections
+              PanelCard {
+                id: sectionCard
                 required property var modelData
-                width: contentColumn.width
-                implicitHeight: modelData.kind === "heading" ? heading.y + heading.implicitHeight + Style.space(12) : rowSurface.implicitHeight
+                readonly property var section: modelData
+                look: root.look
+                function itemForIndex(flat) {
+                  if (section.heading && flat === section.start) return cardHeading
+                  return cardRows.itemAt(flat - section.start - (section.heading ? 1 : 0))
+                }
                 SectionHeading {
-                  id: heading
-                  visible: modelData.kind === "heading"
-                  y: index > 0 ? Style.space(12) : 0
-                  width: parent.width
-                  title: modelData.primaryText
-                  readonly property bool cursorHere: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                  icon: modelData.icon || ""
-                  collapsible: modelData.collapsible === true
-                  expanded: modelData.collapsed !== true
-                  refreshable: !!modelData.refreshScope
-                  refreshing: root.service ? (modelData.refreshScope === "workspace" ? root.service.refreshingWorkspace : root.service.refreshing || root.service.searching) : false
+                  id: cardHeading
+                  visible: !!sectionCard.section.heading
+                  title: sectionCard.section.heading ? sectionCard.section.heading.primaryText : ""
+                  readonly property string headingKey: sectionCard.section.heading ? sectionCard.section.heading.key : ""
+                  readonly property bool cursorHere: filterController.cursorIndex === filterController.indexForKey(headingKey)
+                  icon: sectionCard.section.heading ? sectionCard.section.heading.icon || "" : ""
+                  collapsible: !!sectionCard.section.heading && sectionCard.section.heading.collapsible === true
+                  expanded: !sectionCard.section.heading || sectionCard.section.heading.collapsed !== true
+                  refreshable: !!sectionCard.section.heading && !!sectionCard.section.heading.refreshScope
+                  refreshing: root.service && sectionCard.section.heading ? (sectionCard.section.heading.refreshScope === "workspace" ? root.service.refreshingWorkspace : root.service.refreshing || root.service.searching) : false
                   // The cursor marks the heading when it folds, else its refresh button
                   toggleHasCursor: collapsible && cursorHere
                   hasCursor: !collapsible && refreshable && cursorHere
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   look: root.look
-                  onToggleHovered: function(globalPoint) { filterController.hoverKey(modelData.key, globalPoint) }
-                  onToggleRequested: root.activate(modelData)
-                  onRefreshHovered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
-                  onRefreshRequested: root.refreshHeading(modelData.refreshScope)
+                  onToggleHovered: function(globalPoint) { filterController.hoverKey(headingKey, globalPoint) }
+                  onToggleRequested: root.activate(sectionCard.section.heading)
+                  onRefreshHovered: filterController.cursorIndex = filterController.indexForKey(headingKey)
+                  onRefreshRequested: root.refreshHeading(sectionCard.section.heading.refreshScope)
                 }
-                CursorSurface {
-                  radius: root.look.rowRadius
-                  id: rowSurface
-                  visible: modelData.kind !== "heading"
-                  x: Style.space(8); width: Math.max(0, parent.width - Style.space(16))
-                  implicitHeight: rowColumn.implicitHeight + Style.space(12)
-                  hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                  foreground: root.foreground; accent: root.foreground
-                  Column {
-                    id: rowColumn
-                    anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Style.space(8); anchors.rightMargin: Style.space(8); spacing: Style.space(2)
-                    Text { width: parent.width; text: (modelData.icon ? modelData.icon + "  " : "") + modelData.primaryText; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                    Text { visible: modelData.secondaryText !== ""; width: parent.width; text: modelData.secondaryText; color: root.look.muted; font.family: root.fontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                Repeater {
+                  id: cardRows; model: sectionCard.section.rows
+                  PanelRow {
+                    required property int index
+                    required property var modelData
+                    controller: filterController
+                    entryKey: modelData.key
+                    primaryText: modelData.primaryText
+                    secondaryText: modelData.secondaryText
+                    icon: modelData.icon || ""
+                    showDivider: index > 0
+                    foreground: root.foreground
+                    fontFamily: root.fontFamily
+                    look: root.look
+                    onActivated: root.activate(modelData)
                   }
-                  MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: root.activate(modelData) }
                 }
               }
             }
-            Text { visible: root.visibleRows.length === 0 || !!root.service?.error || ((root.view === "notes" || root.view === "handoffs") && root.filteredNotes().length === 0); width: parent.width; text: root.service && root.service.error ? root.service.error : "No matching notes"; color: root.look.muted; font.family: root.fontFamily; horizontalAlignment: Text.AlignHCenter }
+            EmptyState {
+              visible: root.visibleRows.length === 0 || !!root.service?.error || ((root.view === "notes" || root.view === "handoffs") && root.filteredNotes().length === 0)
+              text: root.service && root.service.error ? root.service.error : "No matching notes"
+              foreground: root.foreground; fontFamily: root.fontFamily; look: root.look
+              horizontalAlignment: Text.AlignHCenter
+            }
           }
 
           Column {
             visible: root.view === "detail" && root.selectedNote !== null
             width: parent.width; spacing: Style.space(6)
             PanelSeparator { foreground: root.foreground }
-            Text { width: parent.width; text: "Repository: " + String(root.selectedNote && root.selectedNote.repoSlug || "") + "\nTags: " + String(root.selectedNote && (root.selectedNote.tags || []).join(", ") || "none") + "\nPriority: " + String(root.selectedNote && root.selectedNote.priority || "medium") + "\nModified: " + new Date(Number(root.selectedNote && root.selectedNote.mtime || 0) * 1000).toLocaleString(); color: Qt.darker(root.foreground, 1.3); font.family: root.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.Wrap }
+            Text { width: parent.width; text: "Repository: " + String(root.selectedNote && root.selectedNote.repoSlug || "") + "\nTags: " + String(root.selectedNote && (root.selectedNote.tags || []).join(", ") || "none") + "\nPriority: " + String(root.selectedNote && root.selectedNote.priority || "medium") + "\nModified: " + new Date(Number(root.selectedNote && root.selectedNote.mtime || 0) * 1000).toLocaleString(); color: root.look.muted; font.family: root.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.Wrap }
             Text { width: parent.width; text: root.noteBody(root.service ? root.service.selectedContent : ""); textFormat: Text.MarkdownText; color: root.foreground; linkColor: Commons.Color.accent; font.family: root.fontFamily; font.pixelSize: Style.font.body; wrapMode: Text.Wrap; onLinkActivated: function(link) { Qt.openUrlExternally(link) } }
           }
 
           Column {
             visible: root.view === "edit"; width: parent.width; spacing: Style.space(8)
             ScrollView { width: parent.width; height: Style.space(390); MultilineTextField { id: editInput; foreground: root.foreground; font.family: root.fontFamily; wrapMode: TextEdit.Wrap; selectByMouse: true; Keys.onEscapePressed: root.back() } }
-            Button { radius: Style.space(8); width: parent.width; text: root.pendingMutation === "edit" ? "Saving" : "Save (Ctrl+Enter)"; enabled: !root.pendingMutation; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitEdit() }
+            Button { radius: height / 2; width: parent.width; text: root.pendingMutation === "edit" ? "Saving" : "Save (Ctrl+Enter)"; enabled: !root.pendingMutation; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitEdit() }
           }
 
           Column {
@@ -560,22 +591,58 @@ Panel {
             TextField { id: createName; width: parent.width; placeholderText: "Name"; color: root.foreground; font.family: root.fontFamily }
             TextField { id: createDescription; width: parent.width; placeholderText: "Description"; color: root.foreground; font.family: root.fontFamily }
             ScrollView { width: parent.width; height: Style.space(260); MultilineTextField { id: createBody; placeholderText: "Markdown content"; foreground: root.foreground; font.family: root.fontFamily; wrapMode: TextEdit.Wrap; Keys.onPressed: function(event) { if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) { root.submitCreate(); event.accepted = true } else if (event.key === Qt.Key_Escape) { root.back(); event.accepted = true } } } }
-            Button { radius: Style.space(8); width: parent.width; text: root.pendingMutation === "create" ? "Creating" : "Create " + (root.createKind === "handoff" ? "handoff" : "note") + " (Ctrl+Enter)"; enabled: !root.pendingMutation && root.selectedCreateRepository !== "" && createName.text.trim() !== ""; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCreate() }
+            Button { radius: height / 2; width: parent.width; text: root.pendingMutation === "create" ? "Creating" : "Create " + (root.createKind === "handoff" ? "handoff" : "note") + " (Ctrl+Enter)"; enabled: !root.pendingMutation && root.selectedCreateRepository !== "" && createName.text.trim() !== ""; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCreate() }
             PanelSeparator { foreground: root.foreground }
             TextField { id: createRepositoryFilter; width: parent.width; placeholderText: "Search target repositories"; color: root.foreground; font.family: root.fontFamily; text: root.createRepositorySearch; onTextChanged: root.createRepositorySearch = text }
-            Repeater { model: root.createRepositories; Button { radius: Style.space(8); required property var modelData; width: contentColumn.width; text: (root.selectedCreateRepository === String(modelData) ? "[x] " : "") + String(modelData); foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCreateRepository = String(modelData) } }
+            PanelCard {
+              look: root.look
+              SectionHeading { title: "Target repository"; foreground: root.foreground; fontFamily: root.fontFamily; look: root.look }
+              Repeater {
+                model: root.createRepositories
+                PanelRow {
+                  required property int index
+                  required property var modelData
+                  primaryText: String(modelData)
+                  showDivider: index > 0
+                  foreground: root.foreground; fontFamily: root.fontFamily; look: root.look
+                  trailingControl: Component { Text { visible: root.selectedCreateRepository === String(modelData); text: "󰄬"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.icon } }
+                  onActivated: root.selectedCreateRepository = String(modelData)
+                }
+              }
+            }
           }
 
           Column {
             visible: root.view === "capture"; width: parent.width; spacing: Style.space(8)
             ScrollView { width: parent.width; height: Style.space(180); MultilineTextField { id: captureInput; placeholderText: "What should be investigated or remembered?"; foreground: root.foreground; font.family: root.fontFamily; wrapMode: TextEdit.Wrap; selectByMouse: true; onTextChanged: draftSaveTimer.restart(); Keys.onPressed: function(event) { if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) { root.submitCapture(); event.accepted = true } else if (event.key === Qt.Key_Escape) { root.back(); event.accepted = true } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) { captureSend.forceActiveFocus(); event.accepted = true } } } }
-            Button { radius: Style.space(8); id: captureSend; width: parent.width; text: "Send (Ctrl+Enter)"; enabled: root.canCapture; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCapture() }
-            Button { radius: Style.space(8); width: parent.width; text: "Clear"; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.resetCapture() }
+            Button { radius: height / 2; id: captureSend; width: parent.width; text: "Send (Ctrl+Enter)"; enabled: root.canCapture; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCapture() }
+            Button { radius: height / 2; width: parent.width; text: "Clear"; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.resetCapture() }
             Text { text: [root.captureAvailable ? root.statusText : "Local processor unavailable. Captures stay queued until it returns.", root.captureQueueText].filter(Boolean).join("\n"); visible: text !== ""; width: parent.width; color: root.captureAvailable ? root.foreground : Commons.Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.Wrap }
             PanelSeparator { foreground: root.foreground }
             TextField { id: captureRepositoryFilter; width: parent.width; placeholderText: "Search target repositories"; color: root.foreground; font.family: root.fontFamily; text: root.captureRepositorySearch; onTextChanged: root.captureRepositorySearch = text }
-            Button { radius: Style.space(8); width: parent.width; text: root.selectedCaptureRepository === "" ? "Automatic" : "Automatic (clear selection)"; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCaptureRepository = "" }
-            Repeater { model: root.captureRepositories; Button { radius: Style.space(8); required property var modelData; width: contentColumn.width; text: (root.selectedCaptureRepository === modelData.repository ? "[x] " : "") + modelData.label + " | " + modelData.repository; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCaptureRepository = String(modelData.repository) } }
+            PanelCard {
+              look: root.look
+              SectionHeading { title: "Target repository"; foreground: root.foreground; fontFamily: root.fontFamily; look: root.look }
+              PanelRow {
+                primaryText: "Automatic"
+                secondaryText: "Let the processor choose"
+                showDivider: false
+                foreground: root.foreground; fontFamily: root.fontFamily; look: root.look
+                trailingControl: Component { Text { visible: root.selectedCaptureRepository === ""; text: "󰄬"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.icon } }
+                onActivated: root.selectedCaptureRepository = ""
+              }
+              Repeater {
+                model: root.captureRepositories
+                PanelRow {
+                  required property var modelData
+                  primaryText: String(modelData.label)
+                  secondaryText: String(modelData.repository)
+                  foreground: root.foreground; fontFamily: root.fontFamily; look: root.look
+                  trailingControl: Component { Text { visible: root.selectedCaptureRepository === String(modelData.repository); text: "󰄬"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.icon } }
+                  onActivated: root.selectedCaptureRepository = String(modelData.repository)
+                }
+              }
+            }
           }
         }
       }

@@ -25,6 +25,26 @@
       "sha": "37a2d6a4f9be0e6a9148dc078d04a069cf2d344b",
       "hash": "71b4d2a9212e67d056725fe52b60a6cd9e0dfdf8e78d4da039e8645c667ef9f3"
     },
+    "omarchy-plugin/PanelCard.qml": {
+      "item": "panel-card",
+      "sha": "2701c94fa405898245e4563840ca4c87829966da",
+      "hash": "539e5b2074fd0046256f12939c7ba2d1576ca3ba43b111cab7552dad9fbc6c4b"
+    },
+    "omarchy-plugin/PanelRow.qml": {
+      "item": "panel-row",
+      "sha": "2701c94fa405898245e4563840ca4c87829966da",
+      "hash": "b635d0c539a86e2a7771ae7df804ed353e848b054d2e871caede9d3955dba9e9"
+    },
+    "omarchy-plugin/PanelSegmented.qml": {
+      "item": "panel-segmented",
+      "sha": "2701c94fa405898245e4563840ca4c87829966da",
+      "hash": "f51f88d85e3b2fd76ad9eccc0014f71d4255caf1485c3e392b4f5ef7897c3a71"
+    },
+    "omarchy-plugin/EmptyState.qml": {
+      "item": "empty-state",
+      "sha": "2701c94fa405898245e4563840ca4c87829966da",
+      "hash": "872808ceea3b201eff22a4fd43cd3b0ed3667d57f9032febaa9cfd77f07bd35d"
+    },
     "omarchy-plugin/PanelLook.qml": {
       "item": "panel-look",
       "sha": "0727fdc23d4e989cea6cf8b87d10b315cd659925",

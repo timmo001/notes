@@ -4,6 +4,10 @@
     "panel-flickable": "omarchy-plugin",
     "panel-header": "omarchy-plugin",
     "status-colors": "omarchy-plugin",
-    "section-heading": "omarchy-plugin"
+    "section-heading": "omarchy-plugin",
+    "panel-card": "omarchy-plugin",
+    "panel-row": "omarchy-plugin",
+    "panel-segmented": "omarchy-plugin",
+    "empty-state": "omarchy-plugin"
   }
 }
