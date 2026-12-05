@@ -520,6 +520,7 @@ Panel {
                   onRefreshRequested: root.refreshHeading(modelData.refreshScope)
                 }
                 CursorSurface {
+                  radius: root.look.rowRadius
                   id: rowSurface
                   visible: modelData.kind !== "heading"
                   x: Style.space(8); width: Math.max(0, parent.width - Style.space(16))
@@ -551,7 +552,7 @@ Panel {
           Column {
             visible: root.view === "edit"; width: parent.width; spacing: Style.space(8)
             ScrollView { width: parent.width; height: Style.space(390); MultilineTextField { id: editInput; foreground: root.foreground; font.family: root.fontFamily; wrapMode: TextEdit.Wrap; selectByMouse: true; Keys.onEscapePressed: root.back() } }
-            Button { width: parent.width; text: root.pendingMutation === "edit" ? "Saving" : "Save (Ctrl+Enter)"; enabled: !root.pendingMutation; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitEdit() }
+            Button { radius: Style.space(8); width: parent.width; text: root.pendingMutation === "edit" ? "Saving" : "Save (Ctrl+Enter)"; enabled: !root.pendingMutation; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitEdit() }
           }
 
           Column {
@@ -559,22 +560,22 @@ Panel {
             TextField { id: createName; width: parent.width; placeholderText: "Name"; color: root.foreground; font.family: root.fontFamily }
             TextField { id: createDescription; width: parent.width; placeholderText: "Description"; color: root.foreground; font.family: root.fontFamily }
             ScrollView { width: parent.width; height: Style.space(260); MultilineTextField { id: createBody; placeholderText: "Markdown content"; foreground: root.foreground; font.family: root.fontFamily; wrapMode: TextEdit.Wrap; Keys.onPressed: function(event) { if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) { root.submitCreate(); event.accepted = true } else if (event.key === Qt.Key_Escape) { root.back(); event.accepted = true } } } }
-            Button { width: parent.width; text: root.pendingMutation === "create" ? "Creating" : "Create " + (root.createKind === "handoff" ? "handoff" : "note") + " (Ctrl+Enter)"; enabled: !root.pendingMutation && root.selectedCreateRepository !== "" && createName.text.trim() !== ""; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCreate() }
+            Button { radius: Style.space(8); width: parent.width; text: root.pendingMutation === "create" ? "Creating" : "Create " + (root.createKind === "handoff" ? "handoff" : "note") + " (Ctrl+Enter)"; enabled: !root.pendingMutation && root.selectedCreateRepository !== "" && createName.text.trim() !== ""; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCreate() }
             PanelSeparator { foreground: root.foreground }
             TextField { id: createRepositoryFilter; width: parent.width; placeholderText: "Search target repositories"; color: root.foreground; font.family: root.fontFamily; text: root.createRepositorySearch; onTextChanged: root.createRepositorySearch = text }
-            Repeater { model: root.createRepositories; Button { required property var modelData; width: contentColumn.width; text: (root.selectedCreateRepository === String(modelData) ? "[x] " : "") + String(modelData); foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCreateRepository = String(modelData) } }
+            Repeater { model: root.createRepositories; Button { radius: Style.space(8); required property var modelData; width: contentColumn.width; text: (root.selectedCreateRepository === String(modelData) ? "[x] " : "") + String(modelData); foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCreateRepository = String(modelData) } }
           }
 
           Column {
             visible: root.view === "capture"; width: parent.width; spacing: Style.space(8)
             ScrollView { width: parent.width; height: Style.space(180); MultilineTextField { id: captureInput; placeholderText: "What should be investigated or remembered?"; foreground: root.foreground; font.family: root.fontFamily; wrapMode: TextEdit.Wrap; selectByMouse: true; onTextChanged: draftSaveTimer.restart(); Keys.onPressed: function(event) { if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) { root.submitCapture(); event.accepted = true } else if (event.key === Qt.Key_Escape) { root.back(); event.accepted = true } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) { captureSend.forceActiveFocus(); event.accepted = true } } } }
-            Button { id: captureSend; width: parent.width; text: "Send (Ctrl+Enter)"; enabled: root.canCapture; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCapture() }
-            Button { width: parent.width; text: "Clear"; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.resetCapture() }
+            Button { radius: Style.space(8); id: captureSend; width: parent.width; text: "Send (Ctrl+Enter)"; enabled: root.canCapture; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCapture() }
+            Button { radius: Style.space(8); width: parent.width; text: "Clear"; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.resetCapture() }
             Text { text: [root.captureAvailable ? root.statusText : "Local processor unavailable. Captures stay queued until it returns.", root.captureQueueText].filter(Boolean).join("\n"); visible: text !== ""; width: parent.width; color: root.captureAvailable ? root.foreground : Commons.Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.Wrap }
             PanelSeparator { foreground: root.foreground }
             TextField { id: captureRepositoryFilter; width: parent.width; placeholderText: "Search target repositories"; color: root.foreground; font.family: root.fontFamily; text: root.captureRepositorySearch; onTextChanged: root.captureRepositorySearch = text }
-            Button { width: parent.width; text: root.selectedCaptureRepository === "" ? "Automatic" : "Automatic (clear selection)"; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCaptureRepository = "" }
-            Repeater { model: root.captureRepositories; Button { required property var modelData; width: contentColumn.width; text: (root.selectedCaptureRepository === modelData.repository ? "[x] " : "") + modelData.label + " | " + modelData.repository; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCaptureRepository = String(modelData.repository) } }
+            Button { radius: Style.space(8); width: parent.width; text: root.selectedCaptureRepository === "" ? "Automatic" : "Automatic (clear selection)"; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCaptureRepository = "" }
+            Repeater { model: root.captureRepositories; Button { radius: Style.space(8); required property var modelData; width: contentColumn.width; text: (root.selectedCaptureRepository === modelData.repository ? "[x] " : "") + modelData.label + " | " + modelData.repository; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.selectedCaptureRepository = String(modelData.repository) } }
           }
         }
       }
