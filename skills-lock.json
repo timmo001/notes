@@ -54,10 +54,10 @@
       "sourceType": "github"
     },
     "opentui": {
-      "commit": "fcafd6fbdfe864d3b414becef2da134a6e8c8c97",
-      "computedHash": "5b0bdcdb0de1a8b08c6231cfd531f34f6bdea4075e67552a3654af6821870539",
+      "commit": "505c9bb4f52f7d9c29e33824cfa5d0ac5c484ffb",
+      "computedHash": "eeb46142873398f8fd9d7f0b54ec6f9f7684492a663a00470a1e7ec57af1e102",
       "installMode": "copy",
-      "ref": "fcafd6fbdfe864d3b414becef2da134a6e8c8c97",
+      "ref": "505c9bb4f52f7d9c29e33824cfa5d0ac5c484ffb",
       "skillPath": "packages/web/src/content/SKILL.md",
       "source": "anomalyco/opentui",
       "sourceType": "github"
