@@ -48,4 +48,4 @@ Copy `capture/.dev.vars.example` to `capture/.dev.vars` for local configuration.
 
 The stack reads the vars as `CAPTURE_*` names (`CAPTURE_GITHUB_REPO` for `GITHUB_REPO`, and so on). CI gets them from the repository's secrets and variables; locally they come from the ignored `capture/.env.prod`, not `.env`, which Wrangler would load as dev vars. `mise run docs:deploy:github` writes that file's values into the repository, so change a var there, deploy the github stack, then deploy capture. `mise run capture:plan` shows what a deploy would change.
 
-`capture/wrangler.example.jsonc` only gives the Vite plugin and `wrangler types` the Worker's shape for development and the build.
+`capture/cloudflare.config.ts` only gives the Vite plugin the Worker's shape for development and the build, and the plugin generates the `Env` types from it into `capture/.cloudflare/types`.

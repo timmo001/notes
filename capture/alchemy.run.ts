@@ -52,9 +52,12 @@ export default Alchemy.Stack(
     // someone else's
     const capture = yield* Cloudflare.Worker("Worker", {
       name: "notes-capture",
-      main: "dist/notes_capture/index.js",
+      main: ".cloudflare/output/v1/workers/default/bundle/index.js",
       bundle: false,
-      assets: { directory: "dist/client", runWorkerFirst: true },
+      assets: {
+        directory: ".cloudflare/output/v1/workers/default/assets",
+        runWorkerFirst: true,
+      },
       domain: "capture.notes.timmo.dev",
       compatibility: { date: "2026-07-21", flags: ["nodejs_compat"] },
       env: vars,

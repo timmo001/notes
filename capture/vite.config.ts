@@ -73,8 +73,7 @@ export default defineConfig({
         });
       },
     },
-    // Only the Worker's shape for dev and the build: the deployed Worker's
-    // settings come from alchemy.run.ts
-    cloudflare({ configPath: "wrangler.example.jsonc" }),
+    // The Worker's shape comes from cloudflare.config.ts
+    cloudflare(),
   ],
 });

@@ -31,7 +31,7 @@
       }
     ]
   },
-  "include": ["worker-configuration.d.ts", "**/*"],
+  "include": [".cloudflare/types", "**/*"],
   "exclude": [
     "dist",
     "node_modules",

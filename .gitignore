@@ -5,6 +5,7 @@ docs/dist/
 docs/.astro/
 capture/.wrangler/
 capture/.alchemy/
+capture/.cloudflare/
 capture/.dev.vars
 capture/dist/
 capture/wrangler.local.jsonc

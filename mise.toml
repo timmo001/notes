@@ -118,7 +118,7 @@ run = "bun test"
 
 [tasks."capture:typecheck"]
 description = "Type-check the capture PWA"
-# Depends on capture:sync instead of generating types itself: two wrangler runs writing worker-configuration.d.ts at once make wrangler fail.
+# Depends on capture:sync instead of generating types itself: two runs writing .cloudflare/types at once can clash.
 depends = ["capture:sync"]
 dir = "capture"
 run = "bun run typecheck:tsc"

@@ -4,15 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler types --config wrangler.example.jsonc && vite dev --configLoader runner",
+    "dev": "vite dev --configLoader runner",
     "build": "vite build --configLoader runner",
     "deploy": "alchemy deploy --stage prod --yes",
     "plan": "alchemy plan --stage prod",
     "preview": "vite preview --configLoader runner",
-    "format": "prettier --write \"{src,tests}/**/*.{ts,css}\" \"index.html\" \"alchemy.run.ts\" \"vite.config.ts\" \"pwa.config.ts\" \"package.json\" \"tsconfig.json\" \"wrangler.example.jsonc\"",
-    "format:check": "prettier --check \"{src,tests}/**/*.{ts,css}\" \"index.html\" \"alchemy.run.ts\" \"vite.config.ts\" \"pwa.config.ts\" \"package.json\" \"tsconfig.json\" \"wrangler.example.jsonc\"",
+    "format": "prettier --write \"{src,tests}/**/*.{ts,css}\" \"index.html\" \"alchemy.run.ts\" \"cloudflare.config.ts\" \"vite.config.ts\" \"pwa.config.ts\" \"package.json\" \"tsconfig.json\"",
+    "format:check": "prettier --check \"{src,tests}/**/*.{ts,css}\" \"index.html\" \"alchemy.run.ts\" \"cloudflare.config.ts\" \"vite.config.ts\" \"pwa.config.ts\" \"package.json\" \"tsconfig.json\"",
     "test": "bun test",
-    "sync": "wrangler types --config wrangler.example.jsonc",
+    "sync": "cf workers types",
     "typecheck": "bun run sync && bun run typecheck:tsc",
     "typecheck:tsc": "tsc --noEmit && tsc --noEmit -p tsconfig.web.json",
     "prepare": "effect-tsgo patch --force=false"
@@ -27,15 +27,15 @@
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
-    "@cloudflare/vite-plugin": "^1.62.2",
+    "@cloudflare/vite-plugin": "2.0.0",
     "@effect/platform-bun": "4.2.1",
     "@effect/tsgo": "0.76.2",
     "@types/bun": "^1.4.2",
     "alchemy": "2.0.0-beta.88",
+    "cf": "1.0.0",
     "prettier": "^3.9.8",
     "typescript": "^7.0.2",
-    "vite": "^8.3.1",
-    "wrangler": "^4.144.0"
+    "vite": "^8.3.1"
   },
   "overrides": {
     "effect": "$effect",
