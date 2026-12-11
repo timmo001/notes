@@ -32,7 +32,7 @@
     "@effect/tsgo": "0.76.2",
     "@types/bun": "^1.4.2",
     "alchemy": "2.0.0-beta.88",
-    "cf": "1.0.0",
+    "cf": "1.1.0",
     "prettier": "^3.9.8",
     "typescript": "^7.0.2",
     "vite": "^8.3.1"
