@@ -5,9 +5,9 @@
     "": {
       "name": "notes-capture",
       "dependencies": {
-        "@timmo001/groundwork-pwa": "0.65.0",
-        "@timmo001/groundwork-tokens": "0.65.0",
-        "@timmo001/groundwork-ui": "0.65.0",
+        "@timmo001/groundwork-pwa": "0.65.1",
+        "@timmo001/groundwork-tokens": "0.65.1",
+        "@timmo001/groundwork-ui": "0.65.1",
         "effect": "4.2.1",
         "jose": "^6.2.12",
         "lit": "^3.3.3",
@@ -263,11 +263,11 @@
 
     "@tanstack/virtual-core": ["@tanstack/virtual-core@3.20.0", "", {}, "sha512-rCoZM0eKlBOwhpZu9Ai/RRyGV4E8z4IrPRYB4wikodOAm70Ty322FEILocX/ZFC8x4AwUBbD7nC4DSDO0gZ93A=="],
 
-    "@timmo001/groundwork-pwa": ["@timmo001/groundwork-pwa@0.65.0", "", { "dependencies": { "@timmo001/groundwork-tokens": "0.65.0", "effect": "4.2.1", "sharp": "0.35.6" }, "peerDependencies": { "vite": "^8.0.0" }, "optionalPeers": ["vite"] }, "sha512-r3HvdGKcKMxkMYn7RhSlEbPczKJnsMV547e++2K7anod+GLQb7ei/pdvRZzcSdZeFxtDwxbuVQmspOCeuuO66g=="],
+    "@timmo001/groundwork-pwa": ["@timmo001/groundwork-pwa@0.65.1", "", { "dependencies": { "@timmo001/groundwork-tokens": "0.65.1", "effect": "4.2.1", "sharp": "0.35.6" }, "peerDependencies": { "vite": "^8.0.0" }, "optionalPeers": ["vite"] }, "sha512-dY65TH/Kz6V71vJdQTi03rkfHeNYcWiipnP92YzTgZ9urrl8g/mDivkLIt7TAj29mg2S1fHF2sVyXbhV82IYvw=="],
 
-    "@timmo001/groundwork-tokens": ["@timmo001/groundwork-tokens@0.65.0", "", { "dependencies": { "@effect/platform-node": "4.2.1", "@types/culori": "4.0.1", "culori": "4.0.2", "effect": "4.2.1" }, "bin": { "groundwork-tokens": "src/bin.ts" } }, "sha512-aEU5Hege3qaPUpC2Ubyd7nbX0a4y4StQqUNkQBSk0pC5MjA713aFjQNiUfS7FhIYQiiMcKdGdHPOwVsEqpezQQ=="],
+    "@timmo001/groundwork-tokens": ["@timmo001/groundwork-tokens@0.65.1", "", { "dependencies": { "@effect/platform-node": "4.2.1", "@types/culori": "4.0.1", "culori": "4.0.2", "effect": "4.2.1" }, "bin": { "groundwork-tokens": "src/bin.ts" } }, "sha512-PfIAFvwjiEzqoGDNlSA6otk/Y181pB4obvtf4BQwE8LYehkSXdQBCs/TGXNcKtMsY/NiBhkpqFRKiulBN987fg=="],
 
-    "@timmo001/groundwork-ui": ["@timmo001/groundwork-ui@0.65.0", "", { "dependencies": { "@codemirror/lang-json": "6.0.2", "@codemirror/language": "6.13.1", "@codemirror/search": "6.7.3", "@codemirror/state": "6.7.6", "@codemirror/view": "6.44.3", "@lezer/highlight": "1.2.5", "@tanstack/table-core": "9.3.1", "@tanstack/virtual-core": "3.20.0", "micromark": "4.0.3", "micromark-extension-gfm": "3.0.0", "uqr": "0.1.3" }, "peerDependencies": { "mermaid": "^12.4.1" }, "optionalPeers": ["mermaid"] }, "sha512-ILU60t0W8wVdQD33jbn6D4x7QQn884w9SO9oLsiYOSIO20lipePLIy7RMsxgnxRobyQDVkSaR9Sb4e08uv8kAw=="],
+    "@timmo001/groundwork-ui": ["@timmo001/groundwork-ui@0.65.1", "", { "dependencies": { "@codemirror/lang-json": "6.0.2", "@codemirror/search": "6.7.3", "@tanstack/table-core": "9.3.1", "@tanstack/virtual-core": "3.20.0", "micromark": "4.0.3", "micromark-extension-gfm": "3.0.0", "uqr": "0.1.3" }, "peerDependencies": { "@codemirror/language": "^6.13.1", "@codemirror/state": "^6.7.6", "@codemirror/view": "^6.44.3", "@lezer/highlight": "^1.2.5", "mermaid": "^12.4.1" }, "optionalPeers": ["mermaid"] }, "sha512-NrU9PflPp4oqVDe/rjuBnXrmWmeXzRWwu9f64A4cj9M0WJzEO9XNKArNfSCVU3A9WXrMSgZ5xT6GnuGbS5hzFg=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
@@ -554,8 +554,6 @@
     "zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 
     "@cloudflare/runtime-types/workerd": ["workerd@1.20261208.1", "", { "optionalDependencies": { "@cloudflare/workerd-darwin-64": "1.20261208.1", "@cloudflare/workerd-darwin-arm64": "1.20261208.1", "@cloudflare/workerd-linux-64": "1.20261208.1", "@cloudflare/workerd-linux-arm64": "1.20261208.1", "@cloudflare/workerd-windows-64": "1.20261208.1" }, "hasInstallScript": true, "bin": { "workerd": "bin/workerd" } }, "sha512-HnSftyCrYnvM7NpTs9Fp/NHLIG4PFw4CFDn5uX+2pncH/EmtB0VFyC9JCnJG/ay1TX3HiyTLzMGhCCUN9/oMUA=="],
-
-
 
     "@effect/platform-node-shared/@types/ws": ["@types/ws@8.18.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w=="],
 
