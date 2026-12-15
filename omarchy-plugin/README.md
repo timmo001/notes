@@ -1,26 +1,13 @@
 # Notes for Omarchy
 
 An Omarchy Quattro service, bar widget, and keyboard-first panel for browsing,
-searching, editing, creating, moving, and capturing repository notes.
+searching, editing, creating, and moving repository notes.
 
 ## Requirements
 
 - Omarchy Quattro
 - `notes` on `PATH`
 - A Notes vault configured for the CLI
-- `notes-capture-local` on `PATH` to use Capture note
-
-The capture wrapper must support:
-
-```text
-notes-capture-local --status --json
-notes-capture-local --stdin --json [--repository owner/repository]
-```
-
-The status command exits with zero when capture is available. The submission
-command reads the note from standard input and returns JSON with
-`"status": "success"`. Capture usually also requires a configured OpenCode
-capture processor.
 
 ## Install
 
@@ -49,11 +36,9 @@ Select the Notes bar widget to open the overview. It provides:
 - guarded native editing, external editing, normal or planning agent opening,
   priority changes, moves, and confirmed deletion
 - native note and handoff creation
-- local capture with draft recovery and a disk-backed submission queue
 
 With a workspace context provider configured, the overview lists the attached
-workspace's notes above the actions, including handoffs. Capture note appears
-immediately above All notes.
+workspace's notes above the actions, including handoffs.
 Workspace, action, repository, and priority headings use the Git panel's framed
 section-heading style with icons.
 Repository and priority groups in All notes and Handoffs can be collapsed with
@@ -102,7 +87,7 @@ urgent colour. Critical takes precedence when both are present.
 
 Type in a list or action view to filter or search. Use Up and Down to move,
 Enter to select, Escape to clear the current filter and then go back, and Tab
-to switch bar panels where supported. Native edit, create, and capture forms use
+to switch bar panels where supported. Native edit and create forms use
 Ctrl+Enter to submit.
 
 The panel runs normal lists with `notes list --all --format json` and ranked
@@ -110,50 +95,11 @@ searches with `notes search --query ... --all --format json`. Mutations run one
 at a time. Guarded edits use the hash returned by `notes read --json`.
 
 The `timmo.notes` shell IPC target provides `open`, `close`, `show`, `hide`,
-`toggle`, and `capture`. Capture opens the capture subview directly:
+and `toggle`:
 
 ```bash
 omarchy-shell timmo.notes toggle
-omarchy-shell timmo.notes capture
 ```
-
-## Capture files
-
-Optional capture repository targets are loaded from:
-
-```text
-${XDG_CACHE_HOME:-$HOME/.cache}/dot/notes-capture-repositories.json
-```
-
-```json
-[
-  {
-    "label": "Display name",
-    "repository": "owner/repository"
-  }
-]
-```
-
-The current capture draft is stored as plain text in:
-
-```text
-${XDG_CACHE_HOME:-$HOME/.cache}/dot/notes-capture-draft.txt
-```
-
-Every submission is written to a queue on disk before it is processed:
-
-```text
-${XDG_STATE_HOME:-$HOME/.local/state}/notes/capture-queue.json
-${XDG_STATE_HOME:-$HOME/.local/state}/notes/capture-failed.json
-```
-
-The service processes the queue one capture at a time, whether or not the panel
-is open, and removes each entry once `notes-capture-local` returns. While the
-local processor is unavailable, captures stay queued and are retried every 30
-seconds. Failed captures move to the failed file and send a local notification.
-After an `omarchy-shell` restart, the queue resumes from the oldest entry. A
-capture interrupted mid-processing is sent again, which can produce a duplicate
-note. Drafts and queue files are not encrypted.
 
 ## Settings
 
@@ -171,8 +117,7 @@ omarchy plugin update timmo.notes
 omarchy plugin remove timmo.notes
 ```
 
-Removing the plugin does not remove Notes, capture services, credentials,
-repository targets, draft files, or queued captures.
+Removing the plugin does not remove Notes or its configuration.
 
 ## Validate from source
 
@@ -187,13 +132,12 @@ omarchy plugin validate .
   ./*.qml
 ```
 
-These checks do not exercise shell integration, keyboard navigation, external
-editors and agents, or capture processing at runtime.
+These checks do not exercise shell integration, keyboard navigation, or external
+editors and agents at runtime.
 
 ## Security
 
-The plugin runs unsandboxed inside `omarchy-shell`. It starts the local `notes`,
-`notes-capture-local`, `nvim`, and Omarchy notification commands. The QML does
-not connect to the network directly, but Notes mutations may commit and push,
-agent opening starts configured Herdr integrations, and capture may call an
-OpenCode command. Review the plugin and local command configuration before use.
+The plugin runs unsandboxed inside `omarchy-shell`. It starts the local `notes`
+and `nvim` commands. The QML does not connect to the network directly, but Notes
+mutations may commit and push, and agent opening starts configured Herdr
+integrations. Review the plugin and local command configuration before use.

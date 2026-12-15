@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -35,25 +34,6 @@ Panel {
   property string createRepositorySearch: ""
   property string selectedCreateRepository: ""
   property bool awaitingEditRead: false
-  property var repositories: []
-  property string captureRepositorySearch: ""
-  property string selectedCaptureRepository: ""
-  readonly property bool captureAvailable: service ? service.captureAvailable : false
-  property string statusText: ""
-  readonly property string captureQueueText: {
-    var total = service ? service.captureQueue.length : 0
-    if (service && service.activeCapture) return total > 1 ? "Capturing 1 note, " + (total - 1) + " queued" : "Capturing 1 note in background"
-    return total ? total + " queued" : ""
-  }
-  readonly property string cacheRoot: Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")
-  readonly property string draftPath: cacheRoot + "/dot/notes-capture-draft.txt"
-  readonly property var captureRepositories: {
-    var query = captureRepositorySearch.trim().toLowerCase()
-    if (!query) return repositories
-    return repositories.filter(function(option) {
-      return (String(option.label) + " " + String(option.repository)).toLowerCase().indexOf(query) !== -1
-    })
-  }
   readonly property var createRepositories: {
     var query = createRepositorySearch.trim().toLowerCase()
     var targets = service ? service.targets : []
@@ -62,8 +42,6 @@ Panel {
       return String(target).toLowerCase().indexOf(query) !== -1
     })
   }
-  readonly property bool canCapture: !!service && captureInput.text.trim().length > 0
-    && captureInput.text.trim().length <= 12000
   readonly property var workspaceNotes: {
     var entries = service?.activeNotes?.entries
     if (!Array.isArray(entries)) return []
@@ -73,7 +51,7 @@ Panel {
   readonly property var panelRows: buildRows()
   readonly property string backLabel: view === "overview" ? ""
     : (view === "detail" ? "Back to " + (selectedListView === "overview" ? "Notes overview" : (selectedListView === "handoffs" ? "Handoffs" : "Notes"))
-    : (view === "notes" || view === "handoffs" || view === "create" || view === "capture" ? "Back to Notes overview" : "Back to note"))
+    : (view === "notes" || view === "handoffs" || view === "create" ? "Back to Notes overview" : "Back to note"))
   readonly property var visibleRows: filterController.filteredModel.filter(function(row) { return row.navigation !== true })
   // Each heading and the rows under it, with `start` the flat index of its first entry in visibleRows
   readonly property var sections: {
@@ -95,13 +73,8 @@ Panel {
   readonly property bool rankedSearchActive: (view === "overview" || view === "notes" || view === "handoffs")
     && filterController.filterText.trim() !== ""
 
-  function open(payloadJson) {
-    var initialView = "overview"
-    try {
-      var payload = JSON.parse(String(payloadJson || "{}"))
-      if (payload.view === "capture") initialView = "capture"
-    } catch (error) {}
-    showView(initialView)
+  function open() {
+    showView("overview")
     if (service) service.refresh()
     controller.show()
   }
@@ -119,7 +92,6 @@ Panel {
     Qt.callLater(function() {
       if (nextView === "edit") editInput.forceActiveFocus()
       else if (nextView === "create") createName.forceActiveFocus()
-      else if (nextView === "capture") { refreshCaptureStatus(); captureInput.forceActiveFocus() }
       else filterController.forceActiveFocus()
     })
   }
@@ -128,7 +100,7 @@ Panel {
         || view === "move" || view === "delete")) return
     if (view === "overview") { close(); return }
     if (view === "detail") { showView(selectedListView); return }
-    if (view === "notes" || view === "handoffs" || view === "create" || view === "capture") { showView("overview"); return }
+    if (view === "notes" || view === "handoffs" || view === "create") { showView("overview"); return }
     if (view === "edit") { showView("detail"); return }
     if (view === "agent" || view === "priority" || view === "move" || view === "delete") { showView("detail"); return }
     showView("overview")
@@ -215,7 +187,6 @@ Panel {
           for (var w = 0; w < workspaceNotes.length; w++) rows.push(noteRow(workspaceNotes[w], w))
         }
         rows.push(headingRow("Actions", undefined, "󰒓"))
-        rows.push(actionRow("capture", "Capture note", "Send to the local capture processor", "󰠮"))
         rows.push(actionRow("notes", "All notes", "Browse all notes", "󰠮"))
         rows.push(actionRow("handoffs", "Handoffs", "Browse handoff notes", "󰊢"))
         rows.push(actionRow("new-note", "New note", "Create a repository note", "+"))
@@ -285,7 +256,7 @@ Panel {
       return
     }
     var action = entry.action
-    if (action === "notes" || action === "handoffs" || action === "capture") showView(action)
+    if (action === "notes" || action === "handoffs") showView(action)
     else if (action === "new-note" || action === "new-handoff") {
       createKind = action === "new-handoff" ? "handoff" : "note"
       pendingCreateView = createKind === "handoff" ? "handoffs" : "notes"
@@ -419,39 +390,10 @@ Panel {
     }
   }
 
-  FileView {
-    path: root.cacheRoot + "/dot/notes-capture-repositories.json"
-    watchChanges: true; printErrors: false
-    onLoaded: {
-      try { var value = JSON.parse(text()); root.repositories = Array.isArray(value) ? value : [] }
-      catch (error) { root.repositories = [] }
-    }
-    onFileChanged: reload()
-  }
-  FileView { id: draftFile; path: root.draftPath; printErrors: false; onLoaded: if (!captureInput.text) captureInput.text = text() }
-  Timer { id: draftSaveTimer; interval: 250; onTriggered: draftFile.setText(captureInput.text) }
-  function refreshCaptureStatus() { if (service) service.refreshCaptureStatus() }
-  function resetCapture() {
-    draftSaveTimer.stop(); captureInput.text = ""; draftFile.setText("")
-    captureRepositorySearch = ""; selectedCaptureRepository = ""; statusText = ""
-  }
-  function submitCapture() {
-    if (!canCapture) return
-    draftSaveTimer.stop()
-    service.enqueueCapture(captureInput.text, selectedCaptureRepository)
-    statusText = ""
-    captureInput.text = ""; draftFile.setText(""); captureInput.forceActiveFocus()
-  }
-  Connections {
-    target: root.service
-    function onCaptureCompleted(success, message) { root.statusText = message }
-  }
-  Timer { interval: 15000; running: root.opened && root.view === "capture"; repeat: true; triggeredOnStart: true; onTriggered: root.refreshCaptureStatus() }
-
   KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem; owner: root.barIdentity; bar: root.bar; open: root.opened
-    focusTarget: root.view === "edit" ? editInput : (root.view === "create" ? createName : (root.view === "capture" ? captureInput : filterController))
+    focusTarget: root.view === "edit" ? editInput : (root.view === "create" ? createName : filterController)
     contentWidth: panel.fittedContentWidth(Style.space(560))
     contentHeight: panel.fittedContentHeight(contentColumn.implicitHeight, panel.screenH * 0.8)
 
@@ -462,7 +404,7 @@ Panel {
       navigationModel: root.navigationRows
       bypassFilter: root.rankedSearchActive
       backOnEmptyFilter: true
-      keyboardEnabled: root.view !== "edit" && root.view !== "create" && root.view !== "capture"
+      keyboardEnabled: root.view !== "edit" && root.view !== "create"
       onFilterTextChanged: {
         if (root.service) root.service.invalidateSearch(filterText)
         searchTimer.restart()
@@ -490,7 +432,7 @@ Panel {
             backHasCursor: filterController.selectedEntry()?.navigation === true
             onBackHovered: filterController.selectIndex(filterController.indexForKey("action:back"))
             onBackActivated: root.back()
-            title: root.view === "overview" ? "Notes" : (root.view === "handoffs" ? "Handoffs" : (root.view === "notes" ? "Notes" : (root.view === "create" ? (root.createKind === "handoff" ? "New handoff" : "New note") : (root.view === "capture" ? "Capture note" : (root.view === "edit" ? "Edit note" : (root.view === "delete" ? "Confirm delete" : (root.selectedNote ? String(root.selectedNote.name || root.selectedNote.filename) : "Notes")))))))
+            title: root.view === "overview" ? "Notes" : (root.view === "handoffs" ? "Handoffs" : (root.view === "notes" ? "Notes" : (root.view === "create" ? (root.createKind === "handoff" ? "New handoff" : "New note") : (root.view === "edit" ? "Edit note" : (root.view === "delete" ? "Confirm delete" : (root.selectedNote ? String(root.selectedNote.name || root.selectedNote.filename) : "Notes"))))))
             meta: root.service && root.service.mutating ? "Saving changes" : (root.service ? root.service.mutationMessage : "")
             foreground: root.foreground; fontFamily: root.fontFamily
             iconComponent: Component { Text { text: "󰠮"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.title } }
@@ -510,7 +452,7 @@ Panel {
           }
 
           Column {
-            visible: root.view !== "edit" && root.view !== "create" && root.view !== "capture"
+            visible: root.view !== "edit" && root.view !== "create"
             width: parent.width; spacing: Style.space(12)
             Repeater {
               id: sectionRepeater; model: root.sections
@@ -607,39 +549,6 @@ Panel {
                   foreground: root.foreground; fontFamily: root.fontFamily; look: root.look
                   trailingControl: Component { Text { visible: root.selectedCreateRepository === String(modelData); text: "󰄬"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.icon } }
                   onActivated: root.selectedCreateRepository = String(modelData)
-                }
-              }
-            }
-          }
-
-          Column {
-            visible: root.view === "capture"; width: parent.width; spacing: Style.space(8)
-            ScrollView { width: parent.width; height: Style.space(180); MultilineTextField { id: captureInput; placeholderText: "What should be investigated or remembered?"; foreground: root.foreground; font.family: root.fontFamily; wrapMode: TextEdit.Wrap; selectByMouse: true; onTextChanged: draftSaveTimer.restart(); Keys.onPressed: function(event) { if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) { root.submitCapture(); event.accepted = true } else if (event.key === Qt.Key_Escape) { root.back(); event.accepted = true } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) { captureSend.forceActiveFocus(); event.accepted = true } } } }
-            Button { radius: height / 2; id: captureSend; width: parent.width; text: "Send (Ctrl+Enter)"; enabled: root.canCapture; foreground: root.foreground; fontFamily: root.fontFamily; bordered: true; focusable: true; onClicked: root.submitCapture() }
-            Button { radius: height / 2; width: parent.width; text: "Clear"; foreground: root.foreground; fontFamily: root.fontFamily; focusable: true; onClicked: root.resetCapture() }
-            Text { text: [root.captureAvailable ? root.statusText : "Local processor unavailable. Captures stay queued until it returns.", root.captureQueueText].filter(Boolean).join("\n"); visible: text !== ""; width: parent.width; color: root.captureAvailable ? root.foreground : Commons.Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.Wrap }
-            PanelSeparator { foreground: root.foreground }
-            TextField { id: captureRepositoryFilter; width: parent.width; placeholderText: "Search target repositories"; color: root.foreground; font.family: root.fontFamily; text: root.captureRepositorySearch; onTextChanged: root.captureRepositorySearch = text }
-            PanelCard {
-              look: root.look
-              SectionHeading { title: "Target repository"; foreground: root.foreground; fontFamily: root.fontFamily; look: root.look }
-              PanelRow {
-                primaryText: "Automatic"
-                secondaryText: "Let the processor choose"
-                showDivider: false
-                foreground: root.foreground; fontFamily: root.fontFamily; look: root.look
-                trailingControl: Component { Text { visible: root.selectedCaptureRepository === ""; text: "󰄬"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.icon } }
-                onActivated: root.selectedCaptureRepository = ""
-              }
-              Repeater {
-                model: root.captureRepositories
-                PanelRow {
-                  required property var modelData
-                  primaryText: String(modelData.label)
-                  secondaryText: String(modelData.repository)
-                  foreground: root.foreground; fontFamily: root.fontFamily; look: root.look
-                  trailingControl: Component { Text { visible: root.selectedCaptureRepository === String(modelData.repository); text: "󰄬"; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.icon } }
-                  onActivated: root.selectedCaptureRepository = String(modelData.repository)
                 }
               }
             }
