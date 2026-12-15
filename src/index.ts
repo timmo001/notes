@@ -4,7 +4,6 @@ import {
   Effect,
   FileSystem,
   Layer,
-  Schema,
   Stdio,
   Stream,
 } from "effect";
@@ -17,8 +16,6 @@ import packageJson from "../package.json" with { type: "json" };
 import { detectAgentTargets, openNoteAgent } from "./notes/agentTargets.js";
 import { activeNoteCount } from "./notes/activeCount.js";
 import { setHelpRenderer } from "./cli/help.js";
-import { runDaemon } from "./daemon/run.js";
-import { captureStatus, processLocalCapture } from "./capture/run.js";
 import {
   CommandExecutor,
   Config,
@@ -57,10 +54,6 @@ import {
 type TuiMode = {
   readonly initialNotesFilter?: NotesViewFilter;
 };
-
-class UsageError extends Schema.TaggedError<UsageError>()("UsageError", {
-  message: Schema.String,
-}) {}
 
 function invokedCommand(): string | undefined {
   const name = basename(process.argv[1] ?? "");
@@ -875,75 +868,6 @@ const mcpCommand = Command.make("mcp", {}, () =>
   ),
 ).pipe(Command.withDescription("Run the notes MCP server over stdio"));
 
-const daemonCommand = Command.make(
-  "daemon",
-  {
-    config: describedFlag(
-      Flag.Path("config"),
-      "Daemon YAML configuration path",
-    ),
-    once: booleanFlag("once", "Process one queue snapshot and exit"),
-  },
-  ({ config, once }) => runDaemon(config, once),
-).pipe(
-  Command.withDescription("Process captured notes through local OpenCode"),
-);
-
-const captureCommand = Command.make(
-  "capture",
-  {
-    config: describedFlag(
-      Flag.Path("config"),
-      "Daemon YAML configuration path",
-    ),
-    status: booleanFlag("status", "Check local processor availability"),
-    stdin: booleanFlag("stdin", "Read captured note text from stdin"),
-    repository: optionalString(
-      "repository",
-      "Target repository (omit for Automatic)",
-    ),
-    json: booleanFlag("json", "Emit a machine-readable result"),
-  },
-  ({ config, status, stdin, repository, json }) =>
-    Effect.gen(function* () {
-      if (status === stdin) {
-        return yield* new UsageError({
-          message: "notes capture requires exactly one of --status or --stdin",
-        });
-      }
-
-      if (status && repository !== undefined) {
-        return yield* new UsageError({
-          message: "notes capture --status does not accept --repository",
-        });
-      }
-
-      if (status) {
-        const result = yield* captureStatus(config);
-        yield* writeLine(
-          json ? JSON.stringify(result) : "Local capture is available",
-        );
-
-        return;
-      }
-
-      const text = yield* Effect.promise(() => Bun.stdin.text());
-
-      const result = yield* processLocalCapture(config, {
-        version: 1,
-        requestId: crypto.randomUUID(),
-        text,
-        capturedAt: new Date().toISOString(),
-        source: "text",
-        repository,
-      });
-
-      yield* writeLine(json ? JSON.stringify(result) : result.summary);
-    }),
-).pipe(
-  Command.withDescription("Process a captured note through local OpenCode"),
-);
-
 const agentToolsCommand = Command.make(
   "tools",
   { json: booleanFlag("json", "Print JSON (the only format)") },
@@ -1011,8 +935,6 @@ export const notesCommand = Command.make(
     openAgentCommand,
     handoffsCommand,
     mcpCommand,
-    captureCommand,
-    daemonCommand,
     agentCommand,
   ]),
 );
