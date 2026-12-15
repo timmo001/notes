@@ -17,7 +17,6 @@ export default defineConfig({
     ".cursor/**",
     ".gemini/**",
     ".opencode/**",
-    ".opencode-daemon/**",
     ".pi/**",
     ".roo/**",
     ".windsurf/**",

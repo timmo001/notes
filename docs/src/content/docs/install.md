@@ -32,12 +32,10 @@ features:
 | Neovim        | Default editor when `EDITOR` is unset        |
 | OpenCode      | The TUI's `o` and `O` actions                |
 | `notify-send` | Optional MCP write and delete notifications  |
-| GitHub CLI    | Queued capture daemon mode                   |
 
 Git is installed by the Linux packages. Set `EDITOR` and `VISUAL` to use other
 editors instead of Neovim. Missing `notify-send` only disables desktop
-notifications. The [capture processor](/integrations/capture-daemon/) needs a
-configured OpenCode CLI in both queued and direct modes.
+notifications.
 
 Stable releases use a semver version shared by the CLI and
 `@timmo001/effect-notes`. Create a blank GitHub draft tagged with it,

@@ -7,8 +7,7 @@ This repo contains the standalone `notes` CLI and MCP server.
 - Runtime and package manager: Bun.
 - Language: TypeScript.
 - Effects and services: Effect v4.
-- Docs: Blume and docs-kit under `docs/`, deployed with Alchemy (`docs/alchemy.run.ts`) by the Deploy docs workflow.
-- Capture: the PWA and Worker under `capture/`, deployed with Alchemy (`capture/alchemy.run.ts`) by the Deploy capture workflow on pushes to `main`. `docs/stacks/github.ts` writes CI's Cloudflare token and the capture vars into the repository's secrets and variables.
+- Docs: Blume and docs-kit under `docs/`, deployed with Alchemy (`docs/alchemy.run.ts`) by the Deploy docs workflow. `docs/stacks/github.ts` writes CI's Cloudflare token into the repository's secrets.
 - Task runner: mise.
 
 ## Rules
@@ -19,7 +18,7 @@ This repo contains the standalone `notes` CLI and MCP server.
 - Do not hand-edit generated docs pages.
 - Keep portable Notes skills under `skills/`, with separate `notes-cli` and `notes-mcp` workflows. The docs site publishes `skills/` at `/.well-known/agent-skills/`. Skills for working on this repository stay in `.agents/skills/`. Keep OpenCode commands, guards, and integration-specific skills in dotfiles.
 - `opencode-plugin/` is the Notes OpenCode plugin, loaded from this repository. It registers the `notes` Code Mode namespace from `notes agent tools --json` (`src/agent/tools.ts`) and runs each tool with `notes agent call` in the session's directory, so a new tool there needs no plugin change. It has its own `bun.lock`, outside the workspace, because it pins OpenCode's `@opencode/plugin` and Effect versions; `mise run typecheck` installs and checks it.
-- Repository notes live under `projects/{owner}/{repo}`. When no repository can be resolved, use the local scope under `projects/local/{project}`; automated captures use `projects/local/captures`.
+- Repository notes live under `projects/{owner}/{repo}`. When no repository can be resolved, use the local scope under `projects/local/{project}`.
 
 ## Omarchy Plugin
 
@@ -42,10 +41,10 @@ This repo contains the standalone `notes` CLI and MCP server.
 
 ## Background Dev Servers
 
-- Start the capture PWA dev server with `mise run serve:capture` and the docs dev server with `mise run serve:docs`. Both run through Pitchfork in the background and restart if they exit or stop responding. Do not run `mise run capture:dev`, `mise run docs:dev`, `vite dev`, `blume dev` or `astro dev` in the foreground from an agent.
-- Use the `:status`, `:logs`, `:restart` and `:stop` variants of each, such as `mise run serve:docs:logs`, to manage them.
-- The daemons are configured in `pitchfork.toml`. Capture serves `http://127.0.0.1:7490/` and docs `http://127.0.0.1:7470/`, or the next free port, and they are always at `https://capture.notes.localhost` and `https://docs.notes.localhost` through the Pitchfork proxy.
-- Test through those HTTPS addresses, in the browser, with curl and anywhere else. Never add the proxy's own port, such as `:8443`, even if Pitchfork prints one: that means the 443 redirect is missing (it's lost on reboot), so run `pitchfork proxy doctor`, then `pitchfork proxy setup -y` to restore it. Use the `127.0.0.1` port only when the proxy isn't running.
+- Start the docs dev server with `mise run serve:docs`. It runs through Pitchfork in the background and restarts if it exits or stops responding. Do not run `mise run docs:dev`, `blume dev` or `astro dev` in the foreground from an agent.
+- Use the `:status`, `:logs`, `:restart` and `:stop` variants, such as `mise run serve:docs:logs`, to manage it.
+- The daemon is configured in `pitchfork.toml`. Docs serves `http://127.0.0.1:7470/`, or the next free port, and is always at `https://docs.notes.localhost` through the Pitchfork proxy.
+- Test through that HTTPS address, in the browser, with curl and anywhere else. Never add the proxy's own port, such as `:8443`, even if Pitchfork prints one: that means the 443 redirect is missing (it's lost on reboot), so run `pitchfork proxy doctor`, then `pitchfork proxy setup -y` to restore it. Use the `127.0.0.1` port only when the proxy isn't running.
 
 ## Validation
 

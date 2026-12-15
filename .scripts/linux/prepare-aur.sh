@@ -13,7 +13,6 @@ fi
 
 mkdir -p "$output_dir"
 install -m 0644 "$script_dir/PKGBUILD" "$output_dir/PKGBUILD"
-install -m 0644 "$script_dir/repo-notes.install" "$output_dir/repo-notes.install"
 sed -i "s/^pkgver=.*/pkgver=${pkgver}/" "$output_dir/PKGBUILD"
 grep -Fxq "pkgver=${pkgver}" "$output_dir/PKGBUILD"
 

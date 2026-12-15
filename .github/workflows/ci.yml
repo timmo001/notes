@@ -23,9 +23,3 @@ jobs:
       smoke-test: |-
         ./dist/notes --help
         ./dist/notes root
-
-  capture:
-    uses: timmo001/workflows/.github/workflows/run-mise-task.yml@deb696ee7ba2edec222c4451b030865364c02376 # 20261213.0
-    with:
-      name: Build capture PWA
-      task: capture:build

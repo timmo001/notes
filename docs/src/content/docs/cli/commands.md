@@ -362,51 +362,6 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 ```
 
-## `notes capture`
-
-```text
-DESCRIPTION
-  Process a captured note through local OpenCode
-
-USAGE
-  notes capture [flags]
-
-FLAGS
-  --config path          Daemon YAML configuration path
-  --status               Check local processor availability
-  --stdin                Read captured note text from stdin
-  --repository string    Target repository (omit for Automatic)
-  --json                 Emit a machine-readable result
-
-GLOBAL FLAGS
-  --help, -h                                                          Show help information
-  --version, -v                                                       Show version information
-  --wizard                                                            Start wizard mode for a command
-  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
-  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
-```
-
-## `notes daemon`
-
-```text
-DESCRIPTION
-  Process captured notes through local OpenCode
-
-USAGE
-  notes daemon [flags]
-
-FLAGS
-  --config path    Daemon YAML configuration path
-  --once           Process one queue snapshot and exit
-
-GLOBAL FLAGS
-  --help, -h                                                          Show help information
-  --version, -v                                                       Show version information
-  --wizard                                                            Start wizard mode for a command
-  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
-  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
-```
-
 ## `notes agent`
 
 ```text

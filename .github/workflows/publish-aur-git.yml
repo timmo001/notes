@@ -13,7 +13,6 @@ on:
       - mise.toml
       - LICENSE
       - .scripts/linux/PKGBUILD
-      - .scripts/linux/repo-notes.install
       - .scripts/linux/prepare-aur.sh
       - .github/workflows/publish-aur-git.yml
   workflow_dispatch: {}
@@ -32,6 +31,5 @@ jobs:
     with:
       package-name: repo-notes-git
       prepare-command: .scripts/linux/prepare-aur.sh "$AUR_PACKAGE_DIR"
-      auxiliary-file-paths: repo-notes.install
     secrets:
       AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}

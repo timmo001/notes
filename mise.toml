@@ -59,7 +59,7 @@ run = "bun run test"
 [tasks.lint]
 description = "Lint source with the shared Oxlint rules"
 # Type-aware lint covers opencode-plugin/, so its dependencies must be installed.
-depends = ["install", "capture:sync", "docs:install", "plugin:install"]
+depends = ["install", "docs:install", "plugin:install"]
 run = "bun run lint"
 
 [tasks.format]
@@ -74,88 +74,7 @@ run = "bun run format:check"
 
 [tasks.check]
 description = "Test, lint, type-check and verify formatting"
-depends = ["test", "lint", "typecheck", "format:check", "capture:check", "docs:check"]
-
-[tasks."capture:install"]
-description = "Install capture PWA dependencies"
-# Capture's effect-tsgo patch resolves oxlint from the root node_modules, so the root install must finish first.
-depends = ["install"]
-dir = "capture"
-run = "bun install"
-
-[tasks."capture:dev"]
-description = "Run the capture PWA locally"
-depends = ["capture:install"]
-dir = "capture"
-run = "bun run dev"
-
-[tasks."serve:capture"]
-description = "Start the capture PWA dev server in the background through Pitchfork"
-depends = ["capture:install"]
-run = "pitchfork start capture"
-
-[tasks."serve:capture:status"]
-description = "Show the background capture PWA dev server status"
-run = "pitchfork status capture"
-
-[tasks."serve:capture:logs"]
-description = "Follow the background capture PWA dev server logs"
-run = "pitchfork logs -t capture"
-
-[tasks."serve:capture:restart"]
-description = "Restart the background capture PWA dev server"
-run = "pitchfork restart capture"
-
-[tasks."serve:capture:stop"]
-description = "Stop the background capture PWA dev server"
-run = "pitchfork stop capture"
-
-[tasks."capture:test"]
-description = "Run capture PWA tests"
-depends = ["capture:install"]
-dir = "capture"
-run = "bun test"
-
-[tasks."capture:typecheck"]
-description = "Type-check the capture PWA"
-# Depends on capture:sync instead of generating types itself: two runs writing .cloudflare/types at once can clash.
-depends = ["capture:sync"]
-dir = "capture"
-run = "bun run typecheck:tsc"
-
-[tasks."capture:sync"]
-description = "Generate capture types for type-aware linting"
-depends = ["capture:install"]
-dir = "capture"
-run = "bun run sync"
-
-[tasks."capture:format:check"]
-description = "Check capture PWA formatting"
-depends = ["capture:install"]
-dir = "capture"
-run = "bun run format:check"
-
-[tasks."capture:build"]
-description = "Build the capture PWA"
-depends = ["capture:install"]
-dir = "capture"
-run = "bun run build"
-
-[tasks."capture:check"]
-description = "Test, type-check, check formatting and build the capture PWA"
-depends = ["capture:test", "capture:typecheck", "capture:format:check", "capture:build"]
-
-[tasks."capture:plan"]
-description = "Build the capture PWA, then show what deploying its prod stage would change"
-depends = ["capture:build"]
-dir = "capture"
-run = "bun run plan"
-
-[tasks."capture:deploy"]
-description = "Build the capture PWA, then deploy its prod stage with Alchemy"
-depends = ["capture:build"]
-dir = "capture"
-run = "bun run deploy"
+depends = ["test", "lint", "typecheck", "format:check", "docs:check"]
 
 [tasks."docs:install"]
 description = "Install docs dependencies"

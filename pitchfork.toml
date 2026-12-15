@@ -1,13 +1,5 @@
-# Keeps the capture PWA and docs dev servers running in the background, outside
-# the invoking shell or agent. Manage them with the serve:* mise tasks.
-
-[daemons.capture]
-dir = "capture"
-run = 'exec bun run dev --host 127.0.0.1 --port "$PORT" --strictPort'
-port = { expect = [7490], bump = 10 }
-ready_cmd = 'curl -fsS "http://127.0.0.1:$PORT/"'
-health_cmd = 'curl -fsS "http://127.0.0.1:$PORT/"'
-retry = true
+# Keeps the docs dev server running in the background, outside the invoking
+# shell or agent. Manage it with the serve:docs* mise tasks.
 
 [daemons.docs]
 dir = "docs"

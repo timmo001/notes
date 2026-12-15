@@ -8,13 +8,9 @@ harnesses.
 
 Full setup, CLI reference, MCP usage, and integration docs are published at <https://notes.timmo.dev>.
 
-An optional private capture PWA sends typed or browser-transcribed notes to a
-configured processing queue.
-
 The [Notes Omarchy plugin](https://github.com/timmo001/omarchy-notes)
-provides bar access to browse, search, edit, create, and capture notes. Its source lives in
-[`omarchy-plugin/`](omarchy-plugin/), with setup and host integration details in
-the [Omarchy capture documentation](https://notes.timmo.dev/integrations/omarchy-capture/).
+provides bar access to browse, search, edit, and create notes. Its source lives in
+[`omarchy-plugin/`](omarchy-plugin/).
 
 Agents can use [`notes-cli`](skills/notes-cli/SKILL.md) for shell commands or [`notes-mcp`](skills/notes-mcp/SKILL.md) for MCP tools. Install them from the repository or the docs site:
 

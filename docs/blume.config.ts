@@ -31,12 +31,7 @@ export default defineConfig(
         },
         {
           label: "Integrations",
-          items: [
-            "/integrations/opencode",
-            "/integrations/capture-daemon",
-            "/integrations/omarchy-capture",
-            "/integrations/web-capture",
-          ],
+          items: ["/integrations/opencode"],
         },
       ],
     },
