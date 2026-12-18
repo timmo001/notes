@@ -39,13 +39,6 @@
       "source": "timmo001/effect-gh",
       "sourceType": "github"
     },
-    "effect-herdr": {
-      "computedHash": "f4f37337710828bfbe5f6454e6c7777acbff8a3fa9ba695dfcfb5592cd5b1def",
-      "ref": "976b656fb121958063bd50630b2efb8d297dbb4b",
-      "skillPath": "skills/effect-herdr/SKILL.md",
-      "source": "timmo001/effect-herdr",
-      "sourceType": "github"
-    },
     "effect-service-design": {
       "computedHash": "930773d96339c6decd50293d9d711d69419b0d0165e2c2ae35599dee8467567a",
       "ref": "8603380821fee6a77c82639f364ce8fe4f5a92be",

@@ -8,6 +8,9 @@ dispatch:
   - ci.yml
   - lint-general.yml
 tools:
-  - repo: herdrdev/herdr
-    reviewed: v0.9.5
-    review: Check the Herdr calls in src/notes (agentTargets, activeCount) and the TUI views that use them (NotesView, App, dialogs/AgentDialog) against the release notes.
+  - repo: herdrdev/herdr-core
+    reviewed: v0.1.23
+    review: Check the hc calls (get, wait, send) in src/services/Herdr.ts and their use in src/notes (agentTargets, activeCount) against the release notes.
+  - repo: herdrdev/herdr-app
+    reviewed: v0.1.21
+    review: Check the herdr-app calls (ls, status, do space.new, do tab.new) in src/services/Herdr.ts and their use in src/notes (agentTargets, activeCount) and the TUI views that open agents (NotesView, App, dialogs/AgentDialog) against the release notes.

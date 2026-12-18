@@ -139,5 +139,6 @@ editors and agents at runtime.
 
 The plugin runs unsandboxed inside `omarchy-shell`. It starts the local `notes`
 and `nvim` commands. The QML does not connect to the network directly, but Notes
-mutations may commit and push, and agent opening starts configured Herdr
-integrations. Review the plugin and local command configuration before use.
+mutations may commit and push, and agent opening starts installed agents in new
+Herdr tabs through `herdr-app` and `hc`. Review the plugin and local command
+configuration before use.

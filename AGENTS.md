@@ -36,7 +36,7 @@ This repo contains the standalone `notes` CLI and MCP server.
 
 ## Tooling Drift
 
-- `tooling.yml` records the Herdr release notes was last reviewed against. Upkeep's [`drift` job](https://upkeep.timmo.dev/running#drift) checks for a newer one.
+- `tooling.yml` records the herdr-core (`hc`) and herdr-app releases notes was last reviewed against. Notes drives Herdr through those two CLIs in `src/services/Herdr.ts`. Upkeep's [`drift` job](https://upkeep.timmo.dev/running#drift) checks for newer ones.
 - Review the release notes against the code named in the entry's `review` line, then record the release by setting `reviewed` in `tooling.yml` and pushing.
 
 ## Background Dev Servers
