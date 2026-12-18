@@ -8,7 +8,6 @@ import {
   Stream,
 } from "effect";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { herdrSdkLayer } from "@timmo001/effect-herdr";
 import { Argument, CliError, Command, Flag } from "effect/cli";
 import * as Agent from "./agent/tools.js";
 import { basename } from "node:path";
@@ -16,6 +15,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { detectAgentTargets, openNoteAgent } from "./notes/agentTargets.js";
 import { activeNoteCount } from "./notes/activeCount.js";
 import { setHelpRenderer } from "./cli/help.js";
+import { Herdr } from "./services/Herdr.js";
 import {
   CommandExecutor,
   Config,
@@ -379,22 +379,14 @@ function runTargets({ format }: { readonly format: NotesListFormat }) {
 
 function runAgents({ format }: { readonly format: NotesListFormat }) {
   return Effect.gen(function* () {
-    const agents = yield* detectAgentTargets().pipe(
-      Effect.provide(herdrSdkLayer),
-      Effect.mapError(
-        (error) =>
-          new NotesError({
-            message: `Failed to detect agents: ${error instanceof Error ? error.message : String(error)}`,
-          }),
-      ),
-    );
+    const agents = yield* detectAgentTargets();
 
     yield* writeLine(
       format === "json"
         ? JSON.stringify(agents, null, 2)
         : agents.map((agent) => `${agent.command} - ${agent.label}`).join("\n"),
     );
-  }).pipe(handleNotesError);
+  });
 }
 
 function runPriority({
@@ -436,14 +428,9 @@ function runOpenAgent({
     Effect.gen(function* () {
       const notes = yield* Notes;
 
-      const target = (yield* detectAgentTargets().pipe(
-        Effect.mapError(
-          (error) =>
-            new NotesError({
-              message: `Failed to detect agent targets: ${error instanceof Error ? error.message : String(error)}`,
-            }),
-        ),
-      )).find((candidate) => candidate.command === agent);
+      const target = (yield* detectAgentTargets()).find(
+        (candidate) => candidate.command === agent,
+      );
 
       if (!target)
         return yield* new NotesError({
@@ -463,14 +450,7 @@ function runOpenAgent({
       );
 
       yield* writeLine(JSON.stringify(result));
-    }).pipe(
-      Effect.provide(herdrSdkLayer),
-      Effect.mapError((error) =>
-        error instanceof NotesError
-          ? error
-          : new NotesError({ message: error.message }),
-      ),
-    ),
+    }).pipe(Effect.provide(Herdr.layer)),
   );
 }
 
@@ -587,13 +567,12 @@ async function runTui(mode: TuiMode): Promise<void> {
               create,
             ),
           ),
-        listAgentTargets: () =>
-          runPromise(detectAgentTargets().pipe(Effect.provide(herdrSdkLayer))),
+        listAgentTargets: () => runPromise(detectAgentTargets()),
         openAgent: (entry, noteContent, target, mode) =>
           runPromise(
             openNoteAgent(entry, noteContent, target, {
               mode,
-            }).pipe(Effect.provide(herdrSdkLayer)),
+            }).pipe(Effect.provide(Herdr.layer)),
           ).then(() => undefined),
         updateNotePriority: (filePath, priority) =>
           runPromise(notes.setPriority(filePath, priority)),
@@ -807,7 +786,7 @@ const agentsCommand = Command.make(
 
 const activeCountCommand = Command.make("active-count", {}, () =>
   Effect.gen(function* () {
-    const result = yield* activeNoteCount().pipe(Effect.provide(herdrSdkLayer));
+    const result = yield* activeNoteCount().pipe(Effect.provide(Herdr.layer));
     yield* writeLine(JSON.stringify(result));
   }),
 ).pipe(
@@ -838,11 +817,14 @@ const openAgentCommand = Command.make(
       Flag.Literals("mode", ["default", "plan"] as const),
       "Agent opening mode",
     ).pipe(Flag.withDefault("default" as const)),
-    json: requiredBooleanFlag("json", "Emit the opened workspace and tab IDs"),
+    json: requiredBooleanFlag(
+      "json",
+      "Emit the opened space, tab, pane and terminal IDs",
+    ),
   },
   runOpenAgent,
 ).pipe(
-  Command.withDescription("Open a note in an installed agent through Herdr"),
+  Command.withDescription("Open a note in an installed agent in a Herdr tab"),
 );
 
 const handoffsCommand = Command.make(

@@ -1,21 +1,26 @@
-import { HerdrSdk } from "@timmo001/effect-herdr";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer } from "effect";
 import { Config, Notes } from "@timmo001/effect-notes";
+import { Herdr } from "../services/Herdr.js";
 
 /** Count and identify notes in the focused Herdr pane's project, including handoffs. */
 export const activeNoteCount = Effect.fn("activeNoteCount")(function* () {
-  const sdk = yield* HerdrSdk;
-  const snapshot = yield* sdk.session.snapshot();
+  const herdr = yield* Herdr;
+  const paneId = yield* herdr.focusedPane;
 
-  const pane = snapshot.panes.find(
-    (pane) => pane.id === Option.getOrNull(snapshot.focusedPaneId),
-  );
+  if (!paneId) return null;
 
-  if (!pane) return null;
+  const focused = (yield* herdr.spaces).flatMap((space) =>
+    space.tabs.flatMap((tab) =>
+      tab.terminals
+        .filter((terminal) => terminal.pane === paneId)
+        .map((terminal) => ({ space, terminal })),
+    ),
+  )[0];
 
-  const cwd = Option.getOrNull(
-    Option.orElse(pane.foregroundCwd, () => pane.cwd),
-  );
+  if (!focused) return null;
+
+  const terminal = yield* herdr.terminal(focused.terminal.terminal);
+  const cwd = terminal.foreground?.cwd ?? terminal.cwd;
 
   if (!cwd) return null;
 
@@ -33,8 +38,8 @@ export const activeNoteCount = Effect.fn("activeNoteCount")(function* () {
   );
 
   return {
-    workspaceId: pane.workspaceId,
-    paneId: pane.id,
+    workspaceId: focused.space.id,
+    paneId,
     cwd,
     count: entries.length,
     notePaths: entries.map((entry) => entry.filePath),

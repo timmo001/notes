@@ -1,242 +1,157 @@
-import { createServer, type Socket } from "node:net";
-import { join } from "node:path";
-import { Schema } from "effect";
-import { herdrSdkLayerFromOptions } from "@timmo001/effect-herdr";
-import { createTempDirectory, removePath } from "./platform.js";
+import { Effect, Layer } from "effect";
+import { CommandError, CommandExecutor } from "@timmo001/effect-notes";
+import { Herdr } from "../../src/services/Herdr.js";
 
-const Request = Schema.fromJsonString(
-  Schema.Struct({
-    id: Schema.String,
-    method: Schema.String,
-    params: Schema.Record(Schema.String, Schema.Unknown),
-  }),
-);
+/** A `herdr-app`, `hc` or `mise` call the fake executor received. */
+export interface HerdrCall {
+  readonly command: string;
+  readonly args: readonly string[];
+}
 
-export type HerdrRequest = typeof Request.Type;
+const tab = (id: string, terminal: string, pane: string) => ({
+  id,
+  name: null,
+  active: true,
+  terminals: [{ terminal, pane, status: "idle", app: null, name: null }],
+});
 
-const workspace = {
-  workspace_id: "w1",
-  active_tab_id: "w1:t2",
-  label: "notes",
-  number: 1,
-  pane_count: 1,
-  tab_count: 1,
-  agent_status: "idle",
-  focused: false,
-};
-
-const tab = {
-  tab_id: "w1:t2",
-  workspace_id: "w1",
-  label: "Agent",
-  number: 2,
-  pane_count: 1,
-  agent_status: "idle",
-  focused: false,
-};
-
-const pane = {
-  pane_id: "w1:p2",
-  tab_id: "w1:t2",
-  workspace_id: "w1",
-  terminal_id: "terminal-2",
-  revision: 0,
-  agent_status: "idle",
-  focused: false,
-};
-
-/** Isolated protocol-22 peer used by source and compiled CLI checks. */
-export async function herdrFixture(
+/** Scripted `herdr-app` and `hc` replies behind the real {@link Herdr} layer. */
+export function herdrFixture(
   options: {
-    readonly workspaceLabel?: string;
-    readonly newWorkspace?: boolean;
-    readonly detectionFailures?: number;
-    readonly runtime?: string;
-    readonly failMethod?: string;
-    readonly protocol?: number;
-    readonly focusedPaneId?: string | null;
-    readonly paneCwd?: string;
+    readonly spaceName?: string;
+    readonly spaceFolder?: string;
+    readonly remoteSpace?: boolean;
+    readonly noSpaces?: boolean;
+    readonly openedIds?: "full" | "terminal";
+    readonly focusedPane?: string | null;
+    readonly cwd?: string;
     readonly foregroundCwd?: string;
+    readonly noForeground?: boolean;
+    readonly runtime?: readonly string[];
+    readonly wait?: {
+      readonly reason: string;
+      readonly status: string | null;
+    };
+    readonly failCommand?: string;
   } = {},
 ) {
-  const directory = await createTempDirectory("notes-herdr-");
-  const socketPath = join(directory, "herdr.sock");
-  const requests: HerdrRequest[] = [];
-  const sockets = new Set<Socket>();
-  let detectionFailures = options.detectionFailures ?? 0;
+  const calls: HerdrCall[] = [];
+  const cwd = options.cwd ?? "/repos/notes";
 
-  const server = createServer((socket) => {
-    sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-    let buffered = "";
-    socket.setEncoding("utf8");
-    socket.on("data", (chunk) => {
-      buffered += chunk;
-      let newline;
+  const opened = (tabId: string) =>
+    options.openedIds === "terminal"
+      ? { pane: "p2", terminal: "t2" }
+      : { space: "spc1", tab: tabId, pane: "p2", terminal: "t2" };
 
-      while ((newline = buffered.indexOf("\n")) >= 0) {
-        const request = Schema.decodeSync(Request)(buffered.slice(0, newline));
-        buffered = buffered.slice(newline + 1);
-        requests.push(request);
-
-        const fail =
-          request.method === options.failMethod ||
-          (request.method === "agent.get" && detectionFailures-- > 0);
-
-        socket.write(
-          JSON.stringify(
-            fail
-              ? {
-                  id: request.id,
-                  error: {
-                    code: "fixture_failure",
-                    message: "Fixture failure",
-                  },
-                }
-              : { id: request.id, result: response(request.method) },
-          ) + "\n",
-        );
-      }
-    });
-  });
-
-  function response(method: string) {
-    switch (method) {
-      case "ping":
-        return {
-          type: "pong",
-          version: "0.9.0",
-          protocol: options.protocol ?? 22,
-        };
-      case "integration.list":
-        return {
-          type: "integration_list",
-          integrations: [
-            {
-              target: "cursor",
-              label: "Cursor Agent",
-              command: "cursor-agent",
-              available: true,
-              state: "current",
-            },
-            {
-              target: "claude",
-              label: "Claude Code",
-              command: "claude",
-              available: false,
-              state: "outdated",
-            },
-            {
-              target: "pi",
-              label: "Pi",
-              command: "pi",
-              available: true,
-              state: "current",
-            },
-            {
-              target: "codex",
-              label: "Codex",
-              command: "codex",
-              available: true,
-              state: "not_installed",
-            },
-            {
-              target: "antigravity_cli",
-              label: "antigravity-cli",
-              command: "agy",
-              available: true,
-              state: "current",
-            },
-          ],
-        };
-      case "session.snapshot":
-        return {
-          type: "session_snapshot",
-          snapshot: {
-            version: "0.9.0",
-            protocol: 22,
-            focused_workspace_id: workspace.workspace_id,
-            focused_tab_id: tab.tab_id,
-            focused_pane_id:
-              options.focusedPaneId === undefined
-                ? pane.pane_id
-                : options.focusedPaneId,
-            workspaces: [workspace],
-            tabs: [tab],
-            panes: [
-              {
-                ...pane,
-                cwd: options.paneCwd,
-                foreground_cwd: options.foregroundCwd,
-              },
-            ],
-            layouts: [],
-            agents: [],
-          },
-        };
-      case "workspace.list":
-        return {
-          type: "workspace_list",
-          workspaces: options.newWorkspace
-            ? []
-            : [{ ...workspace, label: options.workspaceLabel ?? "notes" }],
-        };
-      case "workspace.create":
-        return { type: "workspace_created", workspace, tab, root_pane: pane };
-      case "workspace.focus":
-        return { type: "workspace_info", workspace };
-      case "tab.create":
-        return { type: "tab_created", tab, root_pane: pane };
-      case "tab.rename":
-      case "tab.focus":
-        return { type: "tab_info", tab };
-      case "pane.send_input":
-        return { type: "ok" };
-      case "agent.get":
-      case "agent.wait":
-        return {
-          type: "agent_info",
-          agent: { ...pane, interactive_ready: true },
-        };
-      case "agent.prompt":
-        return {
-          type: "agent_prompted",
-          agent: { ...pane, interactive_ready: true },
-        };
-      case "pane.process_info":
-        return {
-          type: "pane_process_info",
-          process_info: {
-            pane_id: pane.pane_id,
-            foreground_processes: [
-              {
-                pid: 123,
-                name: "opencode",
-                argv: [options.runtime ?? "/opt/opencode2"],
-              },
+  const spaces = () =>
+    options.noSpaces
+      ? []
+      : [
+          {
+            id: "spc1",
+            name: options.spaceName ?? "notes",
+            folder: options.spaceFolder ?? "/repos/notes",
+            machine: options.remoteSpace ? "laptop" : null,
+            active: true,
+            tabs: [
+              tab("tb1", "t1", "p1"),
+              ...(calls.some(({ args }) => args[0] === "do")
+                ? [tab("tb2", "t2", "p2")]
+                : []),
             ],
           },
-        };
+        ];
+
+  const foreground = () => {
+    if (options.noForeground) return null;
+
+    if (options.foregroundCwd)
+      return { argv: ["zsh"], cwd: options.foregroundCwd, name: "zsh", pid: 1 };
+
+    return {
+      argv: options.runtime ?? [
+        "/opt/opencode2/node_modules/.bin/../.mise/cli/bin/opencode.exe",
+      ],
+      cwd,
+      name: "opencode.exe",
+      pid: 123,
+    };
+  };
+
+  function reply(name: string, args: readonly string[]): string {
+    switch (name) {
+      case "mise which":
+        return "/opt/opencode2/node_modules/.bin/opencode2\n";
+      case "herdr-app ls":
+        return JSON.stringify({ spaces: spaces(), recent: [] });
+      case "herdr-app status":
+        return JSON.stringify({
+          space: "spc1",
+          tab: "tb1",
+          focused_pane:
+            options.focusedPane === undefined ? "p1" : options.focusedPane,
+        });
+      case "herdr-app do space.new":
+        return JSON.stringify(opened("tb3"));
+      case "herdr-app do tab.new":
+        return JSON.stringify(opened("tb2"));
+      case "hc get":
+        return JSON.stringify({
+          address: args[1],
+          cwd,
+          state: "live",
+          foreground: foreground(),
+        });
+      case "hc wait":
+        return JSON.stringify({
+          children: [],
+          ended: options.wait?.reason !== "timeout",
+          exit_code: null,
+          reason: options.wait?.reason ?? "status",
+          signal: null,
+          status: options.wait ? options.wait.status : "idle",
+          terminal: args[1],
+          turn: 1,
+        });
+      case "hc send":
+        return JSON.stringify({ started: true, status: "idle", turn: 1 });
       default:
-        throw new Error(`Unexpected Herdr method: ${method}`);
+        throw new Error(`Unexpected Herdr command: ${name}`);
     }
   }
 
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(socketPath, resolve);
+  const executor = CommandExecutor.of({
+    run: (command, args) =>
+      Effect.suspend(() => {
+        calls.push({ command, args });
+
+        if (
+          options.failCommand &&
+          [command, ...args].join(" ").startsWith(options.failCommand)
+        )
+          return Effect.fail(
+            new CommandError({
+              command,
+              exitCode: 1,
+              stderr: "Fixture failure",
+            }),
+          );
+
+        return Effect.succeed(
+          reply(
+            `${command} ${args[0] === "do" ? `do ${args[1]}` : args[0]}`,
+            args,
+          ),
+        );
+      }),
+    exitCode: () => Effect.die("Unexpected subprocess"),
   });
 
   return {
-    socketPath,
-    requests,
-    layer: herdrSdkLayerFromOptions({ socketPath }),
-    async close() {
-      for (const socket of sockets) socket.destroy();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-      await removePath(directory);
-    },
+    calls,
+    executor,
+    layer: Herdr.layer.pipe(
+      Layer.provide(Layer.succeed(CommandExecutor, executor)),
+    ),
   };
 }

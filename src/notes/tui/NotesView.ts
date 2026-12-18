@@ -115,7 +115,7 @@ export interface NotesViewOptions {
   ) => Promise<NoteGitResult>;
   /** List installed agent targets in picker order. */
   readonly listAgentTargets: () => Promise<readonly AgentTarget[]>;
-  /** Open the selected note in an installed agent through Herdr. */
+  /** Open the selected note in an installed agent in a new Herdr tab. */
   readonly onOpenAgent: (
     entry: NoteEntry,
     noteContent: string,

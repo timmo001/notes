@@ -62,7 +62,7 @@ export interface AppDeps {
   ) => Promise<NoteGitResult>;
   /** List installed agent targets in picker order. */
   readonly listAgentTargets: () => Promise<readonly AgentTarget[]>;
-  /** Open a note in an installed agent through Herdr. */
+  /** Open a note in an installed agent in a new Herdr tab. */
   readonly openAgent: (
     entry: NoteEntry,
     noteContent: string,

@@ -5,13 +5,14 @@ import { basename, join } from "node:path";
 import { Effect } from "effect";
 import {
   detectAgentTargets,
+  isCommandAvailable,
   isRegularExecutable,
   noteAgentPrompt,
   openNoteAgent,
   workspaceLabelForDirectory,
 } from "../../src/notes/agentTargets.js";
 import { CommandExecutor, type NoteEntry } from "@timmo001/effect-notes";
-import { herdrFixture } from "../support/herdr.js";
+import { herdrFixture, type HerdrCall } from "../support/herdr.js";
 import {
   chmodPath,
   createTempDirectory,
@@ -21,8 +22,6 @@ import {
 } from "../support/platform.js";
 
 const temporaryDirectories: string[] = [];
-
-const fixtures: Awaited<ReturnType<typeof herdrFixture>>[] = [];
 
 const entry: NoteEntry = {
   filename: "work.md",
@@ -48,36 +47,63 @@ const opencode2 = {
   label: "OpenCode 2",
 };
 
-const executor = CommandExecutor.of({
-  run: (command, args) => {
-    expect([command, ...args]).toEqual(["mise", "which", "opencode2"]);
+function open(
+  fixture: ReturnType<typeof herdrFixture>,
+  target: typeof cursor,
+  options: Parameters<typeof openNoteAgent>[3] = {},
+  note: NoteEntry = entry,
+) {
+  return runScoped(
+    openNoteAgent(note, "# Full body", target, options).pipe(
+      Effect.provide(fixture.layer),
+      Effect.provideService(CommandExecutor, fixture.executor),
+    ),
+  );
+}
 
-    return Effect.succeed("/opt/opencode2\n");
-  },
-  exitCode: () => Effect.die("Unexpected subprocess"),
-});
+function callName({ command, args }: HerdrCall) {
+  return [command, args[0] === "do" ? `do ${args[1]}` : args[0]].join(" ");
+}
 
-async function fixture(options?: Parameters<typeof herdrFixture>[0]) {
-  const server = await herdrFixture(options);
-  fixtures.push(server);
+function commands(fixture: ReturnType<typeof herdrFixture>) {
+  return fixture.calls.map(callName);
+}
 
-  return server;
+function call(fixture: ReturnType<typeof herdrFixture>, name: string) {
+  const found = fixture.calls.find((candidate) => callName(candidate) === name);
+
+  if (!found) throw new Error(`${name} was not run`);
+
+  return found.args;
+}
+
+/** The arguments object a `herdr-app do` command received. */
+function doArgs(fixture: ReturnType<typeof herdrFixture>, command: string) {
+  return JSON.parse(call(fixture, `herdr-app do ${command}`)[2] ?? "null");
+}
+
+/** The text `hc send` delivered. */
+function sent(fixture: ReturnType<typeof herdrFixture>) {
+  return call(fixture, "hc send")[2] ?? "";
 }
 
 afterEach(async () => {
-  for (const server of fixtures.splice(0)) await server.close();
-
   for (const directory of temporaryDirectories.splice(0))
     await removePath(directory);
 });
 
 describe("agent targets", () => {
-  test("preserves installed target order, labels and executable overrides", async () => {
-    const server = await fixture();
+  test("keeps the picker order and labels for installed executables", async () => {
+    const installed = new Set([
+      opencode2.executable,
+      "pi",
+      "cursor-agent",
+      "agy",
+    ]);
 
     const targets = await runScoped(
-      detectAgentTargets(() => Effect.succeed(true)).pipe(
-        Effect.provide(server.layer),
+      detectAgentTargets((executable) =>
+        Effect.succeed(installed.has(executable)),
       ),
     );
 
@@ -85,53 +111,50 @@ describe("agent targets", () => {
       opencode2,
       { command: "pi", executable: "pi", label: "Pi" },
       cursor,
-      { command: "claude", executable: "claude", label: "Claude Code" },
       {
         command: "antigravity-cli",
         executable: "agy",
         label: "Antigravity CLI",
       },
     ]);
-    expect(server.requests.map(({ method }) => method)).toEqual([
-      "ping",
-      "integration.list",
-    ]);
   });
 
-  test("does not advertise OpenCode 2 for a non-executable file", async () => {
+  test("finds commands on PATH and skips non-executable files", async () => {
     const directory = await createTempDirectory("notes-agent-target-");
     temporaryDirectories.push(directory);
-    const executable = join(directory, "opencode2");
-    await writeTextFile(executable, "#!/bin/sh\n");
-    await chmodPath(executable, 0o644);
-    const server = await fixture();
+    await writeTextFile(join(directory, "pi"), "#!/bin/sh\n");
+    await chmodPath(join(directory, "pi"), 0o755);
+    await writeTextFile(join(directory, "opencode2"), "#!/bin/sh\n");
+    await chmodPath(join(directory, "opencode2"), 0o644);
+    const path = process.env.PATH;
+    process.env.PATH = directory;
 
-    const targets = await runScoped(
-      detectAgentTargets(() => isRegularExecutable(executable)).pipe(
-        Effect.provide(server.layer),
-      ),
-    );
-
-    expect(targets.map(({ command }) => command)).not.toContain("opencode2");
+    try {
+      expect(await runScoped(isCommandAvailable("pi"))).toBe(true);
+      expect(await runScoped(isCommandAvailable("claude"))).toBe(false);
+      expect(
+        await runScoped(isCommandAvailable(join(directory, "opencode2"))),
+      ).toBe(false);
+      expect(await runScoped(isRegularExecutable(join(directory, "pi")))).toBe(
+        true,
+      );
+    } finally {
+      process.env.PATH = path;
+    }
   });
 
   test("rejects an unavailable wrapper before contacting Herdr", async () => {
-    const server = await fixture();
+    const fixture = herdrFixture();
     await rejects(
-      runScoped(
-        openNoteAgent(entry, "body", opencode2, {
-          executableAvailable: () => Effect.succeed(false),
-        }).pipe(
-          Effect.provide(server.layer),
-          Effect.provideService(CommandExecutor, executor),
-        ),
-      ),
+      open(fixture, opencode2, {
+        executableAvailable: () => Effect.succeed(false),
+      }),
       /not a regular executable file/,
     );
-    expect(server.requests).toEqual([]);
+    expect(fixture.calls).toEqual([]);
   });
 
-  test("uses an optional repository picker name for the workspace label", async () => {
+  test("uses an optional repository picker name for the space name", async () => {
     const directory = await createTempDirectory("notes-agent-target-");
     temporaryDirectories.push(directory);
     const pickerCache = join(directory, "repo-picker.json");
@@ -155,177 +178,129 @@ describe("agent targets", () => {
     ).toBe("frontend");
   });
 
-  test("opens an unfocused tab, submits atomically, focuses, waits and prompts", async () => {
-    const server = await fixture({
-      workspaceLabel: "NOTES",
-      detectionFailures: 1,
-    });
-
-    const result = await runScoped(
-      openNoteAgent(entry, "# Full body", cursor).pipe(
-        Effect.provide(server.layer),
-        Effect.provideService(CommandExecutor, executor),
-      ),
-    );
+  test("opens a tab in the matching space, waits, then sends the note", async () => {
+    const fixture = herdrFixture({ spaceName: "NOTES", spaceFolder: "/other" });
+    const result = await open(fixture, cursor);
 
     expect(result).toMatchObject({
-      workspaceId: "w1",
-      tabId: "w1:t2",
-      paneId: "w1:p2",
+      workspaceId: "spc1",
+      tabId: "tb2",
+      paneId: "p2",
+      terminal: "t2",
     });
-    expect(server.requests.map(({ method }) => method)).toEqual([
-      "ping",
-      "workspace.list",
-      "tab.create",
-      "pane.send_input",
-      "workspace.focus",
-      "tab.focus",
-      "agent.get",
-      "agent.get",
-      "agent.wait",
-      "agent.prompt",
+    expect(commands(fixture)).toEqual([
+      "herdr-app ls",
+      "herdr-app do tab.new",
+      "hc wait",
+      "hc send",
     ]);
-    expect(
-      server.requests.find(({ method }) => method === "tab.create")?.params,
-    ).toMatchObject({
-      workspace_id: "w1",
-      cwd: "/repos/notes",
-      label: cursor.label,
-      focus: false,
+    expect(doArgs(fixture, "tab.new")).toEqual({
+      space: "spc1",
+      name: cursor.label,
+      folder: "/repos/notes",
+      argv: [cursor.executable],
     });
-    expect(
-      server.requests.find(({ method }) => method === "pane.send_input")
-        ?.params,
-    ).toMatchObject({
-      pane_id: "w1:p2",
-      text: "cursor-agent",
-      keys: ["enter"],
-    });
-    expect(
-      server.requests.find(({ method }) => method === "agent.wait")?.params,
-    ).toEqual({ target: "w1:p2", timeout_ms: 30_000 });
-
-    const prompt = server.requests.find(
-      ({ method }) => method === "agent.prompt",
-    )?.params;
-
-    expect(prompt).toMatchObject({
-      target: "w1:p2",
-      wait: { timeout_ms: 120_000 },
-    });
-    expect(prompt?.text).toContain("# Full body");
-    expect(prompt?.text).toContain(entry.filePath);
-  });
-
-  test("creates and renames a workspace's initial tab for a plan agent", async () => {
-    const server = await fixture({ newWorkspace: true });
-    await runScoped(
-      openNoteAgent(entry, "body", cursor, { mode: "plan" }).pipe(
-        Effect.provide(server.layer),
-        Effect.provideService(CommandExecutor, executor),
-      ),
-    );
-    expect(
-      server.requests.find(({ method }) => method === "workspace.create")
-        ?.params,
-    ).toMatchObject({ cwd: "/repos/notes", label: "notes", focus: false });
-    expect(
-      server.requests.find(({ method }) => method === "tab.rename")?.params,
-    ).toEqual({ tab_id: "w1:t2", label: cursor.label });
-    expect(
-      server.requests.find(({ method }) => method === "pane.send_input")
-        ?.params,
-    ).toMatchObject({ text: cursor.executable, keys: ["enter"] });
-    expect(
-      server.requests.find(({ method }) => method === "agent.prompt")?.params
-        .text,
-    ).toContain("implementation-ready plan");
-  });
-
-  test("launches the exact OpenCode 2 wrapper and verifies foreground argv before prompting", async () => {
-    const server = await fixture();
-    await runScoped(
-      openNoteAgent(entry, "body", opencode2, {
-        mode: "plan",
-        executableAvailable: () => Effect.succeed(true),
-      }).pipe(
-        Effect.provide(server.layer),
-        Effect.provideService(CommandExecutor, executor),
-      ),
-    );
-    expect(
-      server.requests.find(({ method }) => method === "pane.send_input")
-        ?.params,
-    ).toMatchObject({ text: opencode2.executable, keys: ["enter"] });
-    expect(server.requests.map(({ method }) => method).slice(-2)).toEqual([
-      "pane.process_info",
-      "agent.prompt",
+    expect(call(fixture, "hc wait")).toEqual([
+      "wait",
+      "t2",
+      "--timeout",
+      "30",
+      "--json",
     ]);
-    expect(
-      server.requests.find(({ method }) => method === "agent.prompt")?.params
-        .text,
-    ).toContain("without making implementation changes");
+    expect(call(fixture, "hc send").slice(0, 2)).toEqual(["send", "t2"]);
+    expect(sent(fixture)).toContain("# Full body");
+    expect(sent(fixture)).toContain(entry.filePath);
   });
 
-  test("does not prompt when foreground argv is the wrong runtime", async () => {
-    const server = await fixture({ runtime: "/opt/opencode2-other" });
+  test("matches a space by folder when its name differs", async () => {
+    const fixture = herdrFixture({ spaceName: "Renamed" });
+    await open(fixture, cursor);
+    expect(commands(fixture)).toContain("herdr-app do tab.new");
+  });
+
+  test("creates a named space for a plan agent", async () => {
+    const fixture = herdrFixture({ noSpaces: true });
+    await open(fixture, cursor, { mode: "plan" });
+    expect(doArgs(fixture, "space.new")).toEqual({
+      name: "notes",
+      folder: "/repos/notes",
+      tab: cursor.label,
+      argv: [cursor.executable],
+    });
+    expect(sent(fixture)).toContain("implementation-ready plan");
+  });
+
+  test("does not reuse another machine's space", async () => {
+    const fixture = herdrFixture({ remoteSpace: true });
+    await open(fixture, cursor);
+    expect(commands(fixture)).toContain("herdr-app do space.new");
+  });
+
+  test("finds the tab from the window when the reply only names the terminal", async () => {
+    const fixture = herdrFixture({ openedIds: "terminal" });
+    const result = await open(fixture, cursor);
+
+    expect(result).toMatchObject({ workspaceId: "spc1", tabId: "tb2" });
+    expect(commands(fixture).slice(0, 3)).toEqual([
+      "herdr-app ls",
+      "herdr-app do tab.new",
+      "herdr-app ls",
+    ]);
+  });
+
+  test("launches the OpenCode 2 wrapper and checks its runtime before sending", async () => {
+    const fixture = herdrFixture();
+    await open(fixture, opencode2, {
+      mode: "plan",
+      executableAvailable: () => Effect.succeed(true),
+    });
+    expect(doArgs(fixture, "tab.new")).toMatchObject({
+      argv: [opencode2.executable],
+    });
+    expect(commands(fixture).slice(-3)).toEqual([
+      "hc wait",
+      "hc get",
+      "hc send",
+    ]);
+    expect(sent(fixture)).toContain("without making implementation changes");
+  });
+
+  test("does not send when the foreground argv is another runtime", async () => {
+    const fixture = herdrFixture({ runtime: ["/opt/other/opencode.exe"] });
+
     await rejects(
-      runScoped(
-        openNoteAgent(entry, "body", opencode2, {
-          executableAvailable: () => Effect.succeed(true),
-        }).pipe(
-          Effect.provide(server.layer),
-          Effect.provideService(CommandExecutor, executor),
-        ),
-      ),
+      open(fixture, opencode2, {
+        executableAvailable: () => Effect.succeed(true),
+      }),
       /expected runtime/,
     );
-    expect(
-      server.requests.some(({ method }) => method === "agent.prompt"),
-    ).toBe(false);
+    expect(commands(fixture)).not.toContain("hc send");
   });
 
   test("uses home when no source checkout is known", async () => {
-    const server = await fixture({ workspaceLabel: basename(homedir()) });
-    await runScoped(
-      openNoteAgent({ ...entry, projectDir: undefined }, "body", cursor).pipe(
-        Effect.provide(server.layer),
-        Effect.provideService(CommandExecutor, executor),
-      ),
-    );
-    expect(
-      server.requests.find(({ method }) => method === "tab.create")?.params.cwd,
-    ).toBe(homedir());
+    const fixture = herdrFixture({
+      spaceName: basename(homedir()),
+      spaceFolder: homedir(),
+    });
+
+    await open(fixture, cursor, {}, { ...entry, projectDir: undefined });
+    expect(doArgs(fixture, "tab.new")).toMatchObject({ folder: homedir() });
   });
 
-  test("surfaces readiness errors without submitting a prompt", async () => {
-    const server = await fixture({ failMethod: "agent.wait" });
-    await rejects(
-      runScoped(
-        openNoteAgent(entry, "body", cursor).pipe(
-          Effect.provide(server.layer),
-          Effect.provideService(CommandExecutor, executor),
-        ),
-      ),
-      /Fixture failure/,
-    );
-    expect(
-      server.requests.some(({ method }) => method === "agent.prompt"),
-    ).toBe(false);
+  test.each([
+    { reason: "timeout", status: null },
+    { reason: "status", status: "blocked" },
+    { reason: "exit", status: null },
+  ])("does not send when the agent is not ready: %j", async (wait) => {
+    const fixture = herdrFixture({ wait });
+    await rejects(open(fixture, cursor), /did not become ready/);
+    expect(commands(fixture)).not.toContain("hc send");
   });
 
-  test("rejects an unsupported protocol before mutations", async () => {
-    const server = await fixture({ protocol: 21 });
-    await rejects(
-      runScoped(
-        openNoteAgent(entry, "body", cursor).pipe(
-          Effect.provide(server.layer),
-          Effect.provideService(CommandExecutor, executor),
-        ),
-      ),
-      Error,
-    );
-    expect(server.requests.map(({ method }) => method)).toEqual(["ping"]);
+  test("surfaces Herdr failures without sending", async () => {
+    const fixture = herdrFixture({ failCommand: "hc wait" });
+    await rejects(open(fixture, cursor), /Fixture failure/);
+    expect(commands(fixture)).not.toContain("hc send");
   });
 
   test("includes metadata, content and plan instructions in prompts", () => {

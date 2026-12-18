@@ -1,16 +1,15 @@
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
 import {
-  Clock,
-  Duration,
-  Effect,
-  FileSystem,
-  Option,
-  Schedule,
-  Schema,
-} from "effect";
-import { HerdrSdk, type PaneId, type TabId } from "@timmo001/effect-herdr";
+  basename,
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  resolve,
+} from "node:path";
+import { Effect, FileSystem, Option, Schema } from "effect";
 import { CommandExecutor, type NoteEntry } from "@timmo001/effect-notes";
+import { Herdr } from "../services/Herdr.js";
 
 export interface AgentTarget {
   readonly command: string;
@@ -35,6 +34,7 @@ export interface OpenAgentResult {
   readonly workspaceId: string;
   readonly tabId: string;
   readonly paneId: string;
+  readonly terminal: string;
 }
 
 class AgentOpenError extends Schema.TaggedError<AgentOpenError>()(
@@ -68,30 +68,20 @@ const TARGETS: readonly AgentTarget[] = [
   { command: "grok", executable: "grok", label: "Grok" },
 ];
 
-/** Resolve installed Herdr integrations in the timmo.git picker order. */
+/** Resolve the agents whose executable is installed, in the timmo.git picker order. */
 export const detectAgentTargets = Effect.fn("detectAgentTargets")(function* (
-  executableAvailable: ExecutableCheck = isRegularExecutable,
+  executableAvailable: ExecutableCheck = isCommandAvailable,
 ) {
-  const sdk = yield* HerdrSdk;
-  const integrations = yield* sdk.integrations.list();
-
-  // The API names targets in snake_case (antigravity_cli); the CLI and picker use kebab-case.
-  const installed = new Set<string>(
-    integrations
-      .filter(({ state }) => state === "current" || state === "outdated")
-      .map(({ target }) => target.replaceAll("_", "-")),
+  const available = yield* Effect.forEach(
+    TARGETS,
+    (target) => executableAvailable(target.executable),
+    { concurrency: "unbounded" },
   );
 
-  const opencode2Available = yield* executableAvailable(OPENCODE2);
-
-  return TARGETS.filter((target) =>
-    target.command === "opencode2"
-      ? opencode2Available
-      : installed.has(target.command),
-  );
+  return TARGETS.filter((_, index) => available[index]);
 });
 
-/** Open a note in a ready agent running in a focused Herdr tab. */
+/** Open a note in a ready agent running in a new, shown Herdr tab. */
 export const openNoteAgent = Effect.fn("openNoteAgent")(function* (
   entry: NoteEntry,
   content: string,
@@ -112,41 +102,6 @@ export const openNoteAgent = Effect.fn("openNoteAgent")(function* (
     });
   }
 
-  const cwd = entry.projectDir ?? homedir();
-  const workspaceLabel = yield* workspaceLabelForDirectory(cwd);
-  const sdk = yield* HerdrSdk;
-  const listed = yield* sdk.workspaces.list();
-
-  let workspaceId = listed.find(
-    (workspace) =>
-      workspace.label.toLowerCase() === workspaceLabel.toLowerCase(),
-  )?.id;
-
-  let tabId: TabId;
-  let paneId: PaneId;
-
-  if (!workspaceId) {
-    const created = yield* sdk.workspaces.createInDirectory(cwd, {
-      label: workspaceLabel,
-      focus: false,
-    });
-
-    workspaceId = created.workspace.id;
-    tabId = created.tab.id;
-    paneId = created.rootPane.id;
-    yield* sdk.tabs.rename(tabId, target.label);
-  } else {
-    const created = yield* sdk.tabs.create({
-      workspaceId,
-      cwd,
-      label: target.label,
-      focus: false,
-    });
-
-    tabId = created.tab.id;
-    paneId = created.rootPane.id;
-  }
-
   const expectedOpenCode2 =
     target.command === "opencode2"
       ? (yield* (yield* CommandExecutor).run("mise", [
@@ -155,57 +110,83 @@ export const openNoteAgent = Effect.fn("openNoteAgent")(function* (
         ])).trim()
       : null;
 
-  yield* sdk.panes.sendInput(paneId, {
-    text: target.executable,
-    keys: ["enter"],
-  });
-  yield* sdk.workspaces.focus(workspaceId);
-  yield* sdk.tabs.focus(tabId);
-  const deadline = (yield* Clock.currentTimeMillis) + 30_000;
-  yield* sdk.agents.get({ paneId }).pipe(
-    Effect.retry({
-      schedule: Schedule.spaced("100 millis"),
-      while: () =>
-        Clock.currentTimeMillis.pipe(Effect.map((now) => now < deadline)),
-    }),
-  );
-  yield* sdk.agents.wait(
-    { paneId },
-    { timeoutMs: 30_000 },
-    { requestTimeout: Duration.seconds(35) },
-  );
+  const cwd = entry.projectDir ?? homedir();
+  const spaceName = yield* workspaceLabelForDirectory(cwd);
+  const herdr = yield* Herdr;
+  const localSpaces = (yield* herdr.spaces).filter((space) => !space.machine);
+
+  const existing =
+    localSpaces.find(
+      (space) => space.name?.toLowerCase() === spaceName.toLowerCase(),
+    ) ?? localSpaces.find((space) => space.folder === cwd);
+
+  const launch = { tab: target.label, folder: cwd, argv: [target.executable] };
+
+  const opened = existing
+    ? yield* herdr.newTab(existing.id, launch)
+    : yield* herdr.newSpace(spaceName, launch);
+
+  const location =
+    opened.space && opened.tab
+      ? { workspaceId: opened.space, tabId: opened.tab }
+      : yield* locateTerminal(opened.terminal);
+
+  const ready = yield* herdr.wait(opened.terminal, 30);
+
+  if (
+    !ready.ended ||
+    ready.reason !== "status" ||
+    (ready.status !== "idle" && ready.status !== "done")
+  ) {
+    return yield* new AgentOpenError({
+      message: `${target.label} did not become ready (${ready.status ?? ready.reason})`,
+    });
+  }
 
   if (expectedOpenCode2) {
-    const processInfo = yield* sdk.panes.processInfo(paneId);
+    const terminal = yield* herdr.terminal(opened.terminal);
 
-    if (
-      !processInfo.foregroundProcesses?.some((process) =>
-        Option.exists(process.argv, (argv) => argv.includes(expectedOpenCode2)),
-      )
-    ) {
+    if (!startedFrom(terminal.foreground?.argv ?? [], expectedOpenCode2)) {
       return yield* new AgentOpenError({
         message: "OpenCode 2 did not start through the expected runtime",
       });
     }
   }
 
-  yield* sdk.agents.prompt(
-    { paneId },
-    {
-      text: noteAgentPrompt(entry, content, mode),
-      wait: { timeoutMs: 120_000 },
-    },
-    { requestTimeout: Duration.seconds(125) },
-  );
+  yield* herdr.send(opened.terminal, noteAgentPrompt(entry, content, mode));
 
   return {
     note: entry.filePath,
     agent: target,
-    workspaceId,
-    tabId,
-    paneId,
+    ...location,
+    paneId: opened.pane,
+    terminal: opened.terminal,
   } satisfies OpenAgentResult;
 });
+
+const locateTerminal = Effect.fn("locateTerminal")(function* (
+  terminal: string,
+) {
+  for (const space of yield* (yield* Herdr).spaces)
+    for (const tab of space.tabs)
+      if (tab.terminals.some((candidate) => candidate.terminal === terminal))
+        return { workspaceId: space.id, tabId: tab.id };
+
+  return yield* new AgentOpenError({
+    message: `Herdr did not show where ${terminal} opened`,
+  });
+});
+
+/** Whether a foreground argv runs from the same install as the runtime's bin shim. */
+function startedFrom(argv: readonly string[], runtime: string): boolean {
+  const root = resolve(dirname(runtime), "..");
+
+  return argv.some(
+    (arg) =>
+      arg === runtime ||
+      (isAbsolute(arg) && resolve(arg).startsWith(`${root}/`)),
+  );
+}
 
 export function workspaceLabelForDirectory(
   directory: string,
@@ -260,6 +241,19 @@ export const isRegularExecutable: ExecutableCheck = Effect.fn(
   },
   Effect.orElseSucceed(() => false),
 );
+
+/** Check that a command, looked up on PATH unless it is a path, is a regular executable file. */
+export const isCommandAvailable: ExecutableCheck = Effect.fn(
+  "isCommandAvailable",
+)(function* (command: string) {
+  if (command.includes("/")) return yield* isRegularExecutable(command);
+
+  for (const directory of (process.env.PATH ?? "").split(delimiter))
+    if (directory && (yield* isRegularExecutable(join(directory, command))))
+      return true;
+
+  return false;
+});
 
 export function noteAgentPrompt(
   entry: NoteEntry,
