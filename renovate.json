@@ -4,11 +4,6 @@
   "extends": ["github>timmo001/renovate-config"],
   "packageRules": [
     {
-      "description": "@effect/tsgo 0.78.0 supports TypeScript 7.0.2 and 7.1 prereleases only, so its prepare script fails on 7.1.2. Hold TypeScript below 7.1 until an @effect/tsgo release supports it.",
-      "matchDepNames": ["typescript"],
-      "allowedVersions": "<7.1"
-    },
-    {
       "description": "The OpenCode plugin must use the same effect as @opencode/plugin and @opencode/schema (pinned to 4.1.0 in 2.2.6), or their types stop matching. Bump it with those packages.",
       "matchFileNames": ["opencode-plugin/package.json"],
       "matchPackageNames": ["effect"],
