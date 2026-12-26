@@ -70,11 +70,13 @@ run = "bun run format"
 [tasks."format:check"]
 description = "Check formatting without writing"
 depends = ["install"]
+# The aggregate check also regenerates the reference pages Prettier reads.
+wait_for = ["docs:gen:check"]
 run = "bun run format:check"
 
 [tasks.check]
 description = "Test, lint, type-check and verify formatting"
-depends = ["test", "lint", "typecheck", "format:check", "docs:check"]
+depends = ["test", "lint", "typecheck", "format:check", "docs:check", "docs:gen:check"]
 
 [tasks."docs:install"]
 description = "Install docs dependencies"
@@ -111,6 +113,7 @@ run = "pitchfork stop docs"
 [tasks."docs:build"]
 description = "Build docs site"
 depends = ["docs:install"]
+wait_for = ["docs:gen:check"]
 dir = "docs"
 run = "bun run build"
 
@@ -156,6 +159,21 @@ depends = ["install", "docs:install"]
 dir = "docs"
 run = "bun run gen"
 
+[tasks."docs:gen:check"]
+description = "Regenerate generated docs, failing if that changed them"
+depends = ["install", "docs:install"]
+# Compares contents, not git diff, so regenerated pages that aren't committed yet pass.
+run = '''
+pages="docs/src/content/docs/cli/commands.md docs/src/content/docs/mcp-server/tools.md"
+before=$(cksum $pages)
+bun run --cwd docs gen
+if stale=$(cksum $pages | grep -vxF "$before"); then
+  echo "Generated docs were stale. They're regenerated now, so commit:" >&2
+  echo "$stale" | cut -d' ' -f3 >&2
+  exit 1
+fi
+'''
+
 [tasks."docs:brand"]
 description = "Regenerate the docs logo PNGs and the social preview"
 depends = ["docs:install"]
@@ -166,6 +184,7 @@ run = "bun run brand"
 [tasks."docs:check"]
 description = "Check the docs site with Blume's strict validation"
 depends = ["docs:install"]
+wait_for = ["docs:gen:check"]
 dir = "docs"
 run = "bunx blume check --strict --isolated"
 
