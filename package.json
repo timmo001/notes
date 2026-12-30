@@ -29,7 +29,7 @@
     "effect": "4.2.3"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.81.0",
+    "@effect/tsgo": "0.81.1",
     "@oxlint/plugins": "1.96.0",
     "@timmo001/oxlint-rules": "0.7.1",
     "@types/bun": "^1.4.2",
