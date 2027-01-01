@@ -189,12 +189,8 @@ export class NotesView {
   private activeOperation: string | null = null;
   private acknowledgement: string | null = null;
   private agentMode: AgentOpenMode = "default";
-  private editingFilePath: string | null = null;
-  private creatingNote = false;
   private createEditorKind: NoteEditorKind = "editor";
   private deleteConfirmation: NoteEntry | null = null;
-  private deletingFilePath: string | null = null;
-  private settingPriorityPath: string | null = null;
   private requestedInitialRefresh = false;
   private loadVersion = 0;
   private readonly keyHandlers: Readonly<Record<string, () => void>>;
@@ -952,7 +948,6 @@ export class NotesView {
 
     if (!this.beginOperation(`editing ${notePathLabel(entry)}`)) return;
 
-    this.editingFilePath = entry.filePath;
     this.selectedFilePath = entry.filePath;
     const label = notePathLabel(entry);
     this.statusBar.content = t`${fg(this.theme.yellow)(`Opening ${label} in ${editorLabel(kind)}...`)}`;
@@ -970,7 +965,6 @@ export class NotesView {
 
       refreshed = await this.refresh();
     } finally {
-      this.editingFilePath = null;
       this.endOperation();
     }
 
@@ -1014,7 +1008,6 @@ export class NotesView {
     result: CreateNoteDialogResult,
   ): Promise<void> {
     if (!this.beginOperation(`creating ${result.kind}`)) return;
-    this.creatingNote = true;
     this.statusBar.content = t`${fg(this.theme.yellow)(`Creating ${result.kind} draft...`)}`;
     this.focusPane(this.activePane);
 
@@ -1028,7 +1021,6 @@ export class NotesView {
         this.createEditorKind,
       );
     } catch (error) {
-      this.creatingNote = false;
       this.endOperation();
       this.statusBar.content = t`${fg(this.theme.red)(`Failed to create draft: ${errorMessage(error)}`)}`;
 
@@ -1041,7 +1033,6 @@ export class NotesView {
     try {
       await this.refresh();
     } finally {
-      this.creatingNote = false;
       this.endOperation();
     }
 
@@ -1102,7 +1093,6 @@ export class NotesView {
 
     if (!this.beginOperation(`setting ${notePathLabel(entry)} priority`))
       return;
-    this.settingPriorityPath = entry.filePath;
     this.selectedFilePath = entry.filePath;
     const label = notePathLabel(entry);
     this.statusBar.content = t`${fg(this.theme.yellow)(`Setting ${label} to ${priorityLabel(priority)}...`)}`;
@@ -1123,7 +1113,6 @@ export class NotesView {
     } catch (error) {
       this.statusBar.content = t`${fg(this.theme.red)(`Failed to set priority: ${errorMessage(error)}`)}`;
     } finally {
-      this.settingPriorityPath = null;
       this.endOperation();
     }
   }
@@ -1222,7 +1211,6 @@ export class NotesView {
 
     if (!entry || !this.beginOperation(`deleting ${notePathLabel(entry)}`))
       return;
-    this.deletingFilePath = entry.filePath;
     this.clearDeleteConfirmation();
     this.loadVersion += 1;
     const label = notePathLabel(entry);
@@ -1240,7 +1228,6 @@ export class NotesView {
     } catch (error) {
       this.statusBar.content = t`${fg(this.theme.red)(`Failed to delete ${label}: ${errorMessage(error)}`)}`;
     } finally {
-      this.deletingFilePath = null;
       this.endOperation();
     }
   }
